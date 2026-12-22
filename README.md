@@ -4,7 +4,7 @@
 elegeu Max Verstappen "o melhor piloto da história" — com código, parâmetros e
 dados 100% públicos, recalculada após cada corrida.**
 
-Página publicada (GitHub Pages): **https://pauloccoimbra.github.io/f1-elo-contraponto/**
+Página publicada (GitHub Pages): **https://pauloccoimbra.github.io/f1-elo/**
 
 ---
 
