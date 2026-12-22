@@ -1,4 +1,4 @@
-# F1 Elo — Contraponto
+# F1 Elo
 
 **Uma reconstrução aberta e auditável do ranking Elo de pilotos de Fórmula 1 que
 elegeu Max Verstappen "o melhor piloto da história" — com código, parâmetros e
