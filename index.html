@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auditando o Ranking Elo da F1 &mdash; Verstappen, Senna e o peso do m&eacute;todo</title>
+<meta name="description" content="Reconstrucao aberta e auditavel do ranking Elo de pilotos de F1 divulgado pelo PlanetF1.com, com codigo e dados publicos no GitHub, atualizada a cada corrida.">
+<style>
+  :root{
+    --paper:#f4ecd8;
+    --paper-dark:#e8dcc0;
+    --ink:#1c1a16;
+    --ink-soft:#4a443a;
+    --rule:#1c1a16;
+    --red:#b0121a;
+    --red-dim:#8a3b3b;
+    --green:#1f5c3a;
+    --mono: "Courier New", Courier, monospace;
+    --serif: "Georgia", "Times New Roman", serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--serif);
+    line-height:1.5;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 80px;}
+  header.masthead{
+    text-align:center;
+    border-bottom:4px double var(--rule);
+    padding-bottom:14px;
+    margin-bottom:10px;
+  }
+  .kicker{
+    font-family:var(--mono);
+    letter-spacing:3px;
+    font-size:11px;
+    text-transform:uppercase;
+    color:var(--red);
+    margin-bottom:6px;
+  }
+  h1.title{
+    font-size:clamp(28px,5vw,46px);
+    margin:0 0 6px;
+    letter-spacing:0.5px;
+  }
+  .subtitle{
+    font-style:italic;
+    color:var(--ink-soft);
+    font-size:16px;
+  }
+  .dateline{
+    display:flex; justify-content:space-between;
+    font-family:var(--mono); font-size:11px; color:var(--ink-soft);
+    border-top:1px solid var(--rule); border-bottom:1px solid var(--rule);
+    padding:4px 0; margin-top:10px; letter-spacing:1px; text-transform:uppercase;
+  }
+  .repo-banner{
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;
+    font-family:var(--mono); font-size:11px; color:var(--ink-soft);
+    padding:6px 0 0; letter-spacing:0.5px;
+  }
+  .repo-banner a{color:var(--red-dim); font-weight:bold;}
+  section{margin:34px 0;}
+  h2.section-title{
+    font-size:22px; border-bottom:2px solid var(--rule); padding-bottom:6px;
+    margin-bottom:14px; display:flex; align-items:baseline; gap:10px;
+  }
+  h2.section-title .num{font-family:var(--mono); color:var(--red); font-size:15px;}
+  h3{font-size:17px; margin:20px 0 8px;}
+  p{margin:0 0 12px;}
+  a{color:var(--red-dim);}
+  .lede{font-size:18px;}
+  .lede::first-letter{
+    font-size:56px; float:left; line-height:0.8; padding-right:8px; padding-top:4px;
+    font-family:var(--serif); color:var(--red);
+  }
+  .source-link{font-size:13px; color:var(--ink-soft); word-break:break-all;}
+
+  table{width:100%; border-collapse:collapse; font-size:14px;}
+  caption{text-align:left; font-style:italic; color:var(--ink-soft); font-size:12px; margin-bottom:6px; caption-side:top;}
+  th,td{padding:6px 8px; text-align:left; border-bottom:1px solid #c9bb98;}
+  th{
+    font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:0.5px;
+    border-bottom:2px solid var(--rule); cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  th.sortable:hover{color:var(--red);}
+  th .arrow{opacity:0.4; font-size:10px;}
+  td.num, th.num{font-family:var(--mono); text-align:right;}
+  tbody tr:hover{background:rgba(176,18,26,0.07);}
+  .table-scroll{max-height:560px; overflow-y:auto; border:1px solid var(--rule);}
+  .table-scroll table{font-size:13px;}
+  .table-scroll thead th{position:sticky; top:0; background:var(--paper-dark); z-index:1;}
+
+  .pill{
+    display:inline-block; font-family:var(--mono); font-size:11px; padding:1px 7px;
+    border:1px solid var(--rule); border-radius:10px; margin-right:4px;
+  }
+  .pill.red{border-color:var(--red); color:var(--red);}
+  .pill.green{border-color:var(--green); color:var(--green);}
+
+  .callout{
+    border:1px solid var(--rule); border-left:5px solid var(--red);
+    background:var(--paper-dark); padding:14px 16px; font-size:14px;
+  }
+  .callout.green{border-left-color:var(--green);}
+  .callout h4{margin:0 0 6px; font-family:var(--mono); font-size:12px; text-transform:uppercase; letter-spacing:1px;}
+
+  .grid-2{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
+  .grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
+  @media (max-width:720px){.grid-2,.grid-3{grid-template-columns:1fr;}}
+
+  .confirmed-list li{margin-bottom:6px;}
+  .confirmed-list .tag{font-family:var(--mono); font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;}
+  .tag.ok{background:var(--green); color:var(--paper);}
+  .tag.no{background:var(--red); color:var(--paper);}
+
+  .search-box{margin-bottom:10px;}
+  .search-box input{
+    width:100%; padding:8px 10px; font-family:var(--mono); font-size:13px;
+    border:1px solid var(--rule); background:#fffdf7;
+  }
+
+  svg.chart{width:100%; height:auto; font-family:var(--mono);}
+  .legend{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; font-size:12px; font-family:var(--mono);}
+  .legend label{display:flex; align-items:center; gap:4px; cursor:pointer; padding:2px 6px; border:1px solid var(--rule);}
+  .legend input{accent-color:var(--red);}
+  .tooltip{
+    position:absolute; background:var(--ink); color:var(--paper); font-family:var(--mono);
+    font-size:11px; padding:4px 7px; pointer-events:none; opacity:0; transition:opacity 0.1s; white-space:nowrap; z-index:5;
+  }
+  .chart-wrap{position:relative;}
+
+  footer{
+    margin-top:50px; padding-top:14px; border-top:4px double var(--rule);
+    font-family:var(--mono); font-size:11px; color:var(--ink-soft); text-align:center;
+  }
+  .limits-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:12px;}
+  @media (max-width:720px){.limits-grid{grid-template-columns:1fr;}}
+  .limit-card{border:1px solid var(--rule); padding:10px 12px; font-size:13px; background:#fffdf7;}
+  .limit-card b{display:block; margin-bottom:4px; font-size:13px;}
+  code{background:#e8dcc0; padding:1px 4px; font-family:var(--mono); font-size:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="kicker">Arquivo F&oacute;rmula 1 &middot; Auditoria de metodologia</div>
+    <h1 class="title">Verstappen &eacute; mesmo o Melhor da Hist&oacute;ria?</h1>
+    <div class="subtitle">Reconstruindo, com dados e c&oacute;digo abertos, o ranking Elo que colocou Max Verstappen &agrave; frente de Fangio, Clark, Schumacher e Hamilton</div>
+    <div class="dateline">
+      <span>Estat&iacute;sticas 1950&ndash;2026</span>
+      <span>Fonte dos dados: f1db (CC BY 4.0)</span>
+    </div>
+    <div class="repo-banner">
+      <span>C&oacute;digo-fonte e dados completos: <a href="https://github.com/pauloccoimbra/f1-elo-contraponto" target="_blank" rel="noopener">github.com/pauloccoimbra/f1-elo-contraponto</a></span>
+      <span>Atualizado ap&oacute;s cada corrida</span>
+    </div>
+  </header>
+
+  <section id="intro">
+    <p class="lede">Um blog ("blog.f1livepulse.com") noticiou que "um site brit&acirc;nico de automobilismo" havia
+    elegido Max Verstappen o melhor piloto da hist&oacute;ria da F1, sem nomear a fonte. Uma varredura na web identificou
+    a origem real: &eacute; o pr&oacute;prio <strong>PlanetF1.com</strong> (grupo brit&acirc;nico Planet Sport), em mat&eacute;ria de Mat Coch
+    publicada em 22/12/2026 &mdash; o blog que motivou esta p&aacute;gina parece ser uma reescrita secund&aacute;ria que omitiu o cr&eacute;dito.
+    O PlanetF1 colocou Verstappen &agrave; frente de Juan Manuel Fangio, Jim Clark, Michael Schumacher e Lewis Hamilton
+    com base em um sistema de rating Elo adaptado do xadrez, e confirmou, em mat&eacute;ria irm&atilde;, que nem Ayrton Senna
+    nem Alain Prost entraram no top 10. Nenhuma das duas mat&eacute;rias do PlanetF1, nem uma busca extensa por uma p&aacute;gina
+    de metodologia, planilha ou reposit&oacute;rio pr&oacute;prios, revelou o c&oacute;digo, os dados ou os par&acirc;metros exatos do modelo.
+    Esta p&aacute;gina reconstr&oacute;i o m&eacute;todo descrito, nos limites do que foi publicado, usando a base de dados aberta
+    <a href="https://github.com/f1db/f1db" target="_blank" rel="noopener">f1db</a> (1950&ndash;2026, licen&ccedil;a CC&nbsp;BY&nbsp;4.0),
+    para conferir se o resultado se sustenta. Ao contr&aacute;rio do modelo do PlanetF1, esta reconstru&ccedil;&atilde;o &eacute;
+    <strong>inteiramente aberta</strong>: o c&oacute;digo, os par&acirc;metros e os dados usados aqui est&atilde;o publicados em
+    <a href="https://github.com/pauloccoimbra/f1-elo-contraponto" target="_blank" rel="noopener">github.com/pauloccoimbra/f1-elo-contraponto</a>, e o ranking &eacute; recalculado e
+    republicado ap&oacute;s cada corrida.</p>
+  </section>
+
+  <section id="metodo-divulgado">
+    <h2 class="section-title"><span class="num">01</span> O que foi divulgado sobre o m&eacute;todo</h2>
+    <p>Duas mat&eacute;rias do pr&oacute;prio PlanetF1.com (a que anuncia o ranking e uma mat&eacute;ria-irm&atilde; de resumo do dia)
+    descrevem o modelo em termos gerais. O que foi
+    <strong>confirmado explicitamente</strong> no texto, e o que ficou <strong>sem detalhamento</strong>:</p>
+    <div class="grid-2">
+      <div>
+        <ul class="confirmed-list">
+          <li><span class="tag ok">confirmado</span> Elo adaptado do xadrez, cada piloto come&ccedil;a com 1500 pontos</li>
+          <li><span class="tag ok">confirmado</span> a performance do carro &eacute; calculada <em>antes</em> da do piloto, para separar os dois efeitos</li>
+          <li><span class="tag ok">confirmado</span> compara&ccedil;&atilde;o direta com o companheiro de equipe, no classificat&oacute;rio e na corrida</li>
+          <li><span class="tag ok">confirmado</span> todo abandono (DNF) conta como derrota, mas a penalidade &eacute; suavizada nas d&eacute;cadas mais antigas</li>
+          <li><span class="tag ok">confirmado</span> vit&oacute;rias dominantes valem mais que vit&oacute;rias apertadas</li>
+          <li><span class="tag ok">confirmado</span> carros divididos entre 2 pilotos s&atilde;o avaliados individualmente; as 500 Milhas de Indian&aacute;polis (1950&ndash;1960) foram exclu&iacute;das</li>
+          <li><span class="tag ok">confirmado</span> o ranking usa o <strong>pico</strong> de rating na carreira, n&atilde;o o rating final</li>
+          <li><span class="tag ok">confirmado</span> (mat&eacute;ria-irm&atilde; do PlanetF1) nem Ayrton Senna nem Alain Prost entraram no top 10</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="confirmed-list">
+          <li><span class="tag no">n&atilde;o publicado</span> o K-factor (quanto cada corrida move o rating)</li>
+          <li><span class="tag no">n&atilde;o publicado</span> a f&oacute;rmula exata de "performance do carro calculada antes"</li>
+          <li><span class="tag no">n&atilde;o publicado</span> o peso relativo entre classificat&oacute;rio e corrida</li>
+          <li><span class="tag no">n&atilde;o publicado</span> a escala exata de "margem de domin&acirc;ncia" (gap de tempo &rarr; pontos de rating)</li>
+          <li><span class="tag no">n&atilde;o publicado</span> o ano exato em que a suaviza&ccedil;&atilde;o de DNF deixa de valer</li>
+          <li><span class="tag no">n&atilde;o publicado</span> c&oacute;digo-fonte, planilha, dataset ou p&aacute;gina de metodologia &mdash; busca extensa no pr&oacute;prio site e na web nada encontrou</li>
+          <li><span class="tag no">n&atilde;o publicado</span> quem construiu o modelo, al&eacute;m do autor da mat&eacute;ria (Mat Coch) e da marca PlanetF1</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Ranking divulgado (top 10 por pico de rating)</h3>
+    <div class="table-scroll" style="max-height:340px">
+    <table id="tbl-published">
+      <thead><tr><th>#</th><th>Piloto</th><th class="num">Rating no pico</th><th>Prova do pico</th><th class="num">Rating ao final da carreira / 2026</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    </div>
+    <p class="source-link">Fontes: planetf1.com/features/max-verstappen-named-best-driver-f1-history-lewis-hamilton (mat&eacute;ria original, Mat Coch, 22/12/2026) e planetf1.com/news/aston-martin-sky-f1-ferrari-announcement (mat&eacute;ria-irm&atilde;, confirma exclus&atilde;o de Senna e Prost). O blog.f1livepulse.com, que motivou esta p&aacute;gina, parece ser uma reescrita secund&aacute;ria sem cr&eacute;dito ao PlanetF1.</p>
+  </section>
+
+  <section id="nossa-reconstrucao">
+    <h2 class="section-title"><span class="num">02</span> Nossa reconstru&ccedil;&atilde;o</h2>
+    <p>Como o K-factor, a f&oacute;rmula de "for&ccedil;a do carro" e a escala de margem n&atilde;o foram publicados,
+    n&atilde;o &eacute; poss&iacute;vel reproduzir os n&uacute;meros exatos (2088, 2067, 2034&hellip;). O que fizemos foi implementar,
+    com par&acirc;metros nossos e documentados em <a href="https://github.com/pauloccoimbra/f1-elo-contraponto/blob/main/METHODOLOGY.md" target="_blank" rel="noopener">METHODOLOGY.md</a>,
+    os princ&iacute;pios que <em>foram</em> confirmados:</p>
+    <div class="grid-2">
+      <div class="callout green">
+        <h4>O que implementamos</h4>
+        <p style="font-size:13px; margin:0">
+        Rating inicial 1500 para todos. A cada GP (exceto Indian&aacute;polis 1950&ndash;60), comparamos cada piloto
+        <strong>apenas com seus companheiros de equipe</strong> daquela corrida (mesmo carro), tanto no classificat&oacute;rio
+        quanto na corrida &mdash; isso j&aacute; controla o efeito do carro por constru&ccedil;&atilde;o, sem precisar estim&aacute;-lo &agrave; parte.
+        Cada confronto gera uma atualiza&ccedil;&atilde;o Elo com placar cont&iacute;nuo (n&atilde;o s&oacute; vit&oacute;ria/derrota): a margem de tempo
+        entre os dois define o quanto o rating se move, saturando para vit&oacute;rias muito folgadas (acima de ~25s na corrida
+        a margem j&aacute; conta quase como m&aacute;xima; quando o gap exato n&atilde;o existe por um carro ter sido dobrado, estimamos
+        pelo tempo m&eacute;dio de volta real daquela prova). Abandono conta como derrota m&aacute;xima contra o companheiro classificado,
+        com o peso reduzido progressivamente para corridas antes de 1990 (chegando a 45% do peso normal em 1950). Indian&aacute;polis
+        foi exclu&iacute;da, como no modelo original; carros divididos entre dois pilotos (pr&aacute;tica rara, quase s&oacute; d&eacute;cada de 1950) s&atilde;o
+        avaliados individualmente pela classifica&ccedil;&atilde;o final de cada um, tamb&eacute;m como descrito.
+        O ranking usa o <strong>pico</strong> de rating de cada piloto, nunca o atual.
+        </p>
+      </div>
+      <div class="callout">
+        <h4>Pressupostos que assumimos (n&atilde;o confirmados pela reportagem)</h4>
+        <p style="font-size:13px; margin:0">
+        K = 24 para corrida e K = 12 para classificat&oacute;rio (corrida pesa o dobro). Margem de domin&acirc;ncia calculada
+        a partir do gap de tempo em corrida (satura em ~25s) e no classificat&oacute;rio (satura em ~1,2s). Exigimos pelo
+        menos 40 compara&ccedil;&otilde;es contra companheiros na carreira para um piloto entrar no ranking (filtra pilotos
+        com poucas provas, cujo rating &eacute; estat&iacute;sticamente ru&iacute;doso). N&atilde;o tentamos reproduzir a etapa de "calcular
+        a for&ccedil;a do carro antes da do piloto": a compara&ccedil;&atilde;o direta entre companheiros j&aacute; cumpre esse papel, e &eacute;
+        a mesma t&eacute;cnica usada por outros modelos Elo de F1 publicados (ver se&ccedil;&atilde;o 4).
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultado">
+    <h2 class="section-title"><span class="num">03</span> O resultado da reconstru&ccedil;&atilde;o</h2>
+    <p>
+      Com esses par&acirc;metros, <strong>Ayrton Senna</strong> e <strong>Max Verstappen</strong> terminam
+      estatisticamente empatados no topo (<span id="senna-rating"></span> contra <span id="verstappen-rating"></span> pontos de pico,
+      uma diferen&ccedil;a inferior a 1 ponto), seguidos de perto por Alain Prost e Michael Schumacher. Isso diverge
+      da reportagem em dois pontos espec&iacute;ficos: Verstappen aparece em 2&ordm; lugar (n&atilde;o 1&ordm;) na nossa reconstru&ccedil;&atilde;o,
+      e Senna &mdash; ausente do top 10 divulgado &mdash; lidera. A se&ccedil;&atilde;o 4 mostra por que isso provavelmente
+      acontece.
+    </p>
+    <div class="search-box">
+      <input type="text" id="search" placeholder="Buscar piloto no ranking completo&hellip;">
+    </div>
+    <div class="table-scroll">
+      <table id="tbl-full">
+        <thead>
+          <tr>
+            <th class="sortable num" data-key="rank">#<span class="arrow"></span></th>
+            <th class="sortable" data-key="name">Piloto<span class="arrow"></span></th>
+            <th class="sortable num" data-key="peak_rating">Pico<span class="arrow"></span></th>
+            <th class="sortable num" data-key="peak_year">Ano do pico<span class="arrow"></span></th>
+            <th>GP do pico</th>
+            <th class="sortable num" data-key="final_rating">Rating atual<span class="arrow"></span></th>
+            <th class="sortable num" data-key="comparisons">Compara&ccedil;&otilde;es<span class="arrow"></span></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="comparativo">
+    <h2 class="section-title"><span class="num">04</span> Lado a lado: divulgado &times; reconstru&iacute;do</h2>
+    <div class="table-scroll" style="max-height:420px">
+    <table id="tbl-compare">
+      <thead><tr>
+        <th>Piloto</th><th class="num">Rating divulgado</th><th class="num">Nossa posi&ccedil;&atilde;o</th>
+        <th class="num">Nosso pico</th><th>Nosso GP do pico</th><th class="num">Compara&ccedil;&otilde;es usadas</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    </div>
+
+    <h3>Teste de sensibilidade: o que acontece sem o classificat&oacute;rio</h3>
+    <p>Como o peso relativo entre classificat&oacute;rio e corrida n&atilde;o foi divulgado, testamos um cen&aacute;rio em que
+    <strong>apenas os resultados de corrida</strong> contam (classificat&oacute;rio desligado por completo). Nesse cen&aacute;rio, Verstappen
+    assume o 1&ordm; lugar com folga, e Senna cai para fora do top 4:</p>
+    <div class="table-scroll" style="max-height:340px">
+    <table id="tbl-sensitivity">
+      <thead><tr><th>#</th><th>Piloto</th><th class="num">Pico (s&oacute; corrida)</th><th class="num">Compara&ccedil;&otilde;es (s&oacute; corrida)</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    </div>
+    <div class="callout">
+      <h4>Leitura</h4>
+      <p style="font-size:13px; margin:0">
+      A ordem no topo deste tipo de ranking &eacute; sens&iacute;vel a uma escolha espec&iacute;fica: quanto peso dar ao
+      classificat&oacute;rio (onde Senna foi lendariamente dominante sobre seus companheiros) frente &agrave; corrida (onde
+      a consist&ecirc;ncia de Verstappen pesa mais). Isso sugere que a reportagem usa um modelo que pondera a corrida
+      muito mais que o classificat&oacute;rio &mdash; ou que a etapa n&atilde;o divulgada de "c&aacute;lculo da for&ccedil;a do carro antes do
+      piloto" afeta os dois pilotos de forma assim&eacute;trica.
+      </p>
+      <p style="font-size:13px; margin:8px 0 0">
+      Essa mesma assimetria aparece, de forma ainda mais n&iacute;tida, num projeto independente e <strong>totalmente aberto</strong>:
+      o <a href="https://matthewperron.github.io/f1-elo/" target="_blank" rel="noopener">matthewperron/f1-elo</a>
+      (c&oacute;digo em <a href="https://github.com/matthewperron/f1-elo" target="_blank" rel="noopener">github.com/matthewperron/f1-elo</a>,
+      dados da API Ergast/Jolpica, 1950&ndash;2026). Ele calcula tr&ecirc;s Elos separados por companheiro de equipe
+      (K&nbsp;=&nbsp;64 fixo, DNF totalmente neutro &mdash; nem vit&oacute;ria nem derrota &mdash; e placar bin&aacute;rio, sem margem de tempo)
+      e, no pico de carreira, chega exatamente ao mesmo padr&atilde;o: <strong>s&oacute; classificat&oacute;rio &rarr; Senna 1&ordm; (2287,
+      1991)</strong>; <strong>s&oacute; corrida &rarr; Verstappen 1&ordm; (2045, 2025)</strong>; e no Elo global, que pondera
+      30%&nbsp;classificat&oacute;rio&nbsp;+&nbsp;70%&nbsp;corrida, <strong>Verstappen fica em 1&ordm; (2021)</strong>, com Alonso em 2&ordm;
+      (1994) e Senna caindo para 3&ordm; (1974). Um modelo Elo mais antigo, do
+      <a href="https://fivethirtyeight.com/features/formula-one-racing/" target="_blank" rel="noopener">FiveThirtyEight</a> (2018),
+      que tamb&eacute;m compara companheiros de equipe mas n&atilde;o pondera corrida acima de classificat&oacute;rio, colocou Senna em
+      1&ordm; lugar (m&eacute;dia de 2178 nos seus melhores 5 anos, 1988&ndash;92), &agrave; frente de Schumacher, Hamilton e Vettel.
+      Tr&ecirc;s implementa&ccedil;&otilde;es independentes &mdash; a nossa, a do FiveThirtyEight e a do matthewperron/f1-elo &mdash;, cada
+      uma com dados, c&oacute;digo e tratamento de DNF diferentes, concordam no mesmo padr&atilde;o qualitativo: pesar mais a corrida
+      favorece Verstappen, pesar mais o classificat&oacute;rio favorece Senna. Isso torna muito mais prov&aacute;vel que o resultado
+      "Verstappen 1&ordm; lugar" do PlanetF1 venha de uma pondera&ccedil;&atilde;o que privilegia a corrida, e n&atilde;o de uma diferen&ccedil;a
+      na qualidade dos dados.
+      </p>
+    </div>
+
+    <h3>O panorama p&uacute;blico de rankings Elo de F1</h3>
+    <p>A varredura que fizemos para identificar a fonte do PlanetF1 tamb&eacute;m mostrou que ele n&atilde;o &eacute; o &uacute;nico projeto
+    do g&ecirc;nero &mdash; e que cada um, com escolhas diferentes, chega a um 1&ordm; lugar diferente, o que refor&ccedil;a a
+    conclus&atilde;o acima:</p>
+    <div class="table-scroll" style="max-height:300px">
+    <table>
+      <thead><tr><th>Projeto</th><th>1&ordm; colocado</th><th>Trata DNF como</th><th>C&oacute;digo/dados abertos?</th></tr></thead>
+      <tbody>
+        <tr><td>PlanetF1.com (divulgado)</td><td>Max Verstappen (2088)</td><td>derrota, suavizada em d&eacute;cadas antigas</td><td>n&atilde;o</td></tr>
+        <tr><td>Nossa reconstru&ccedil;&atilde;o</td><td>Ayrton Senna (1753) &mdash; empate estat&iacute;stico com Verstappen (1749)</td><td>derrota, suavizada em d&eacute;cadas antigas</td><td><strong>sim</strong> &mdash; c&oacute;digo e dados em <a href="https://github.com/pauloccoimbra/f1-elo-contraponto" target="_blank" rel="noopener">github.com/pauloccoimbra/f1-elo-contraponto</a></td></tr>
+        <tr><td>FiveThirtyEight (2018)</td><td>Ayrton Senna (2178, m&eacute;dia 5 anos)</td><td>corrida ignorada (nem vit&oacute;ria, nem derrota)</td><td>parcialmente (artigo detalha a f&oacute;rmula, sem repo)</td></tr>
+        <tr><td>matthewperron/f1-elo (global, 30% quali + 70% corrida)</td><td>Max Verstappen (2021, pico 2025)</td><td>excluso do c&aacute;lculo (neutro)</td><td><strong>sim</strong> &mdash; c&oacute;digo-fonte completo no GitHub</td></tr>
+        <tr><td>matthewperron/f1-elo (s&oacute; classificat&oacute;rio)</td><td>Ayrton Senna (2287, pico 1991)</td><td>n/a (categoria separada)</td><td><strong>sim</strong></td></tr>
+        <tr><td>matthewperron/f1-elo (s&oacute; corrida)</td><td>Max Verstappen (2045, pico 2025)</td><td>excluso do c&aacute;lculo (neutro)</td><td><strong>sim</strong></td></tr>
+        <tr><td>benchmarklap.com/best-f1-drivers-of-all-time</td><td>Max Verstappen (1883,3)</td><td>sem perda no rating do piloto</td><td>parcialmente (K-factors documentados, sem repo)</td></tr>
+        <tr><td>f1-fansite.com (an&aacute;lise por f&oacute;rmula, n&atilde;o-Elo)</td><td>Juan Manuel Fangio</td><td>n/a (n&atilde;o &eacute; um modelo Elo)</td><td>n&atilde;o</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p style="font-size:13px">O matthewperron/f1-elo &eacute; o &uacute;nico, entre os projetos de terceiros que levantamos, que publica c&oacute;digo-fonte completo
+    (Node.js, licen&ccedil;a aberta no GitHub) junto com os dados que usa &mdash; e por isso pudemos confirmar com exatid&atilde;o, lendo o
+    c&oacute;digo, que ele usa K&nbsp;=&nbsp;64 fixo, placar bin&aacute;rio (sem margem de tempo), carrega o rating de uma temporada para a
+    seguinte (sem resetar a 1500 a cada ano) e <strong>n&atilde;o exclui as 500 Milhas de Indian&aacute;polis de 1950&ndash;60</strong> do
+    c&aacute;lculo (diferente do nosso modelo e do descrito pelo PlanetF1). Isso o torna uma refer&ecirc;ncia valiosa, mas n&atilde;o uma
+    prova de qual pondera&ccedil;&atilde;o o PlanetF1 realmente usou. Para os demais projetos da tabela, nenhuma p&aacute;gina de
+    metodologia, planilha ou reposit&oacute;rio que examinamos correspondeu exatamente aos n&uacute;meros divulgados pelo
+    PlanetF1 (Verstappen 2088, Fangio 2067, Clark 2034 etc.) &mdash; o que indica que o modelo do PlanetF1 &eacute; propriet&aacute;rio
+    e fechado. Esta reconstru&ccedil;&atilde;o, por sua vez, publica tudo &mdash; c&oacute;digo, par&acirc;metros e dados &mdash; em
+    <a href="https://github.com/pauloccoimbra/f1-elo-contraponto" target="_blank" rel="noopener">github.com/pauloccoimbra/f1-elo-contraponto</a>, exatamente como contraponto a esse fechamento.</p>
+  </section>
+
+  <section id="trajetoria">
+    <h2 class="section-title"><span class="num">05</span> Trajet&oacute;ria de rating por temporada</h2>
+    <p>Rating ao final de cada temporada (&uacute;ltima corrida do piloto naquele ano), para os nomes do ranking divulgado
+    mais Senna e Prost. Marque/desmarque para comparar.</p>
+    <div class="legend" id="legend"></div>
+    <div class="chart-wrap">
+      <svg id="chart" class="chart" viewBox="0 0 900 420" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+  </section>
+
+  <section id="limitacoes">
+    <h2 class="section-title"><span class="num">06</span> Limita&ccedil;&otilde;es desta reconstru&ccedil;&atilde;o</h2>
+    <div class="limits-grid">
+      <div class="limit-card"><b>Par&acirc;metros n&atilde;o verific&aacute;veis</b>K-factor, escala de margem e o peso corrida&times;classificat&oacute;rio s&atilde;o nossos, n&atilde;o os do modelo original. Os valores absolutos (1753 vs. 2088) n&atilde;o s&atilde;o compar&aacute;veis entre si; a <em>ordem</em> &eacute; o que importa.</div>
+      <div class="limit-card"><b>"For&ccedil;a do carro calculada antes"</b>N&atilde;o replicamos essa etapa espec&iacute;fica &mdash; usamos compara&ccedil;&atilde;o direta entre companheiros, que cumpre papel semelhante mas n&atilde;o id&ecirc;ntico.</div>
+      <div class="limit-card"><b>Classificat&oacute;rio moderno (Q1/Q2/Q3)</b>O gap de tempo s&oacute; fica registrado para quem chega &agrave; Q3 (top 10); para os demais, usamos apenas a posi&ccedil;&atilde;o relativa entre companheiros, com margem padr&atilde;o.</div>
+      <div class="limit-card"><b>Equipe como "mesmo carro"</b>Tratamos <code>constructor_id</code> como proxy de "mesmo carro". Nas d&eacute;cadas de 1950&ndash;60, isso &agrave;s vezes agrupa carros de clientes privados (mesmo chassi, equipes diferentes) como se fossem companheiros de equipe de f&aacute;brica &mdash; ex.: at&eacute; 16 "companheiros" Cooper no GP da Gr&atilde;-Bretanha de 1959.</div>
+      <div class="limit-card"><b>Corridas sprint</b>N&atilde;o inclu&iacute;das (s&oacute; GP principal + classificat&oacute;rio principal), por simplicidade. Afeta pouco o total dado o pequeno n&uacute;mero de sprints desde 2021.</div>
+      <div class="limit-card"><b>Pilotos com poucas provas</b>Exigimos &ge;40 compara&ccedil;&otilde;es para entrar no ranking; picos de pilotos com 1&ndash;2 corridas s&atilde;o estatisticamente ru&iacute;dos e foram exclu&iacute;dos.</div>
+      <div class="limit-card"><b>Linhas duplicadas (carro dividido)</b>Uma d&uacute;zia de pilotos, quase s&oacute; em 1950&ndash;58, tem duas linhas de resultado na mesma prova (abandonaram o pr&oacute;prio carro e assumiram o de um companheiro). Mantemos s&oacute; a classifica&ccedil;&atilde;o final de cada um, para n&atilde;o contar o mesmo piloto duas vezes nem usar o resultado errado.</div>
+    </div>
+  </section>
+
+  <section id="atualizacao">
+    <h2 class="section-title"><span class="num">07</span> Como este ranking &eacute; atualizado a cada prova</h2>
+    <p>Este reposit&oacute;rio &eacute; pensado para ser recalculado ap&oacute;s cada corrida, assim que o
+    <a href="https://github.com/f1db/f1db/releases" target="_blank" rel="noopener">f1db</a> publica a release correspondente
+    (normalmente em at&eacute; 1&ndash;2 dias). O processo, documentado em detalhe no
+    <a href="https://github.com/pauloccoimbra/f1-elo-contraponto#atualizando-ap&oacute;s-cada-corrida" target="_blank" rel="noopener">README</a> do reposit&oacute;rio, tem tr&ecirc;s passos:</p>
+    <div class="limits-grid">
+      <div class="limit-card"><b>1. <code>scripts/fetch_f1db.py</code></b>Baixa a release mais recente do f1db (base p&uacute;blica, CC BY 4.0) e atualiza <code>data/sqlite/f1db.db</code>.</div>
+      <div class="limit-card"><b>2. <code>scripts/elo_f1.py</code></b>Reprocessa toda a hist&oacute;ria do zero (leva menos de 1 segundo) e regrava os arquivos em <code>data/output/</code>.</div>
+      <div class="limit-card"><b>3. <code>scripts/build_page.py</code></b>Remonta este <code>index.html</code> a partir dos novos dados, pronto para ser publicado de novo no GitHub Pages.</div>
+    </div>
+    <p style="font-size:13px; margin-top:10px">Todo o hist&oacute;rico de atualiza&ccedil;&otilde;es fica registrado em
+    <a href="https://github.com/pauloccoimbra/f1-elo-contraponto/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>.</p>
+  </section>
+
+  <footer>
+    Dados: f1db &mdash; github.com/f1db/f1db (CC BY 4.0) &middot; Fonte prim&aacute;ria do ranking: planetf1.com (Mat Coch, 22/12/2026) &middot;
+    Blog que motivou esta p&aacute;gina, sem cr&eacute;dito ao PlanetF1: blog.f1livepulse.com &middot;
+    Refer&ecirc;ncia de compara&ccedil;&atilde;o: fivethirtyeight.com/features/formula-one-racing<br>
+    C&oacute;digo-fonte e dados: github.com/pauloccoimbra/f1-elo-contraponto &middot; Arquivo F&oacute;rmula 1 &mdash; reconstru&ccedil;&atilde;o independente, 2026
+  </footer>
+
+</div>
+
+<script>
+const DATA = {"ranking": [{"driver_id": "ayrton-senna", "name": "Ayrton Senna da Silva", "peak_rating": 1753.0, "peak_year": 1988, "peak_race": "Italy 1988", "final_rating": 1677.4, "comparisons": 291.0}, {"driver_id": "max-verstappen", "name": "Max Emilian Verstappen", "peak_rating": 1748.9, "peak_year": 2026, "peak_race": "Australia 2026", "final_rating": 1702.1, "comparisons": 506.0}, {"driver_id": "alain-prost", "name": "Alain Marie Pascal Prost", "peak_rating": 1746.8, "peak_year": 1987, "peak_race": "Germany 1987", "final_rating": 1657.5, "comparisons": 371.0}, {"driver_id": "michael-schumacher", "name": "Michael Schumacher", "peak_rating": 1742.8, "peak_year": 1997, "peak_race": "Belgium 1997", "final_rating": 1610.3, "comparisons": 601.0}, {"driver_id": "fernando-alonso", "name": "Fernando Alonso Díaz", "peak_rating": 1726.6, "peak_year": 2014, "peak_race": "Belgium 2014", "final_rating": 1551.0, "comparisons": 871.0}, {"driver_id": "bruce-mclaren", "name": "Bruce Leslie McLaren", "peak_rating": 1712.9, "peak_year": 1965, "peak_race": "Netherlands 1965", "final_rating": 1641.4, "comparisons": 167.5}, {"driver_id": "nigel-mansell", "name": "Nigel Ernest James Mansell", "peak_rating": 1700.2, "peak_year": 1992, "peak_race": "Hungary 1992", "final_rating": 1624.3, "comparisons": 338.5}, {"driver_id": "denny-hulme", "name": "Denis Clive Hulme", "peak_rating": 1695.8, "peak_year": 1971, "peak_race": "France 1971", "final_rating": 1548.3, "comparisons": 207.2}, {"driver_id": "jenson-button", "name": "Jenson Alexander Lyons Button", "peak_rating": 1693.1, "peak_year": 2009, "peak_race": "Turkey 2009", "final_rating": 1575.0, "comparisons": 590.0}, {"driver_id": "nelson-piquet", "name": "Nelson Piquet Souto Maior", "peak_rating": 1692.1, "peak_year": 1983, "peak_race": "Germany 1983", "final_rating": 1564.7, "comparisons": 364.8}, {"driver_id": "dan-gurney", "name": "Daniel Sexton Gurney", "peak_rating": 1691.9, "peak_year": 1967, "peak_race": "Italy 1967", "final_rating": 1657.1, "comparisons": 123.5}, {"driver_id": "ronnie-peterson", "name": "Bengt Ronnie Peterson", "peak_rating": 1691.0, "peak_year": 1975, "peak_race": "Great Britain 1975", "final_rating": 1597.4, "comparisons": 217.9}, {"driver_id": "jackie-stewart", "name": "Sir John Young Stewart", "peak_rating": 1689.6, "peak_year": 1971, "peak_race": "Germany 1971", "final_rating": 1654.6, "comparisons": 175.9}, {"driver_id": "vittorio-brambilla", "name": "Vittorio Brambilla", "peak_rating": 1688.6, "peak_year": 1978, "peak_race": "Italy 1978", "final_rating": 1667.7, "comparisons": 121.0}, {"driver_id": "heinz-harald-frentzen", "name": "Heinz-Harald Frentzen", "peak_rating": 1687.7, "peak_year": 1996, "peak_race": "Argentina 1996", "final_rating": 1582.3, "comparisons": 280.0}, {"driver_id": "keke-rosberg", "name": "Keijo Erik Rosberg", "peak_rating": 1686.6, "peak_year": 1984, "peak_race": "Monaco 1984", "final_rating": 1550.4, "comparisons": 197.5}, {"driver_id": "jim-clark", "name": "James Clark, Jr.", "peak_rating": 1685.9, "peak_year": 1968, "peak_race": "South Africa 1968", "final_rating": 1685.9, "comparisons": 131.9}, {"driver_id": "juan-manuel-fangio", "name": "Juan Manuel Fangio Déramo", "peak_rating": 1684.3, "peak_year": 1958, "peak_race": "France 1958", "final_rating": 1684.3, "comparisons": 98.6}, {"driver_id": "rubens-barrichello", "name": "Rubens Gonçalves Barrichello", "peak_rating": 1681.5, "peak_year": 2008, "peak_race": "Great Britain 2008", "final_rating": 1586.4, "comparisons": 606.0}, {"driver_id": "emerson-fittipaldi", "name": "Emerson Fittipaldi", "peak_rating": 1676.3, "peak_year": 1975, "peak_race": "South Africa 1975", "final_rating": 1571.8, "comparisons": 171.0}, {"driver_id": "jochen-rindt", "name": "Karl Jochen Rindt", "peak_rating": 1675.6, "peak_year": 1970, "peak_race": "Germany 1970", "final_rating": 1669.8, "comparisons": 99.5}, {"driver_id": "nico-rosberg", "name": "Nico Erik Rosberg", "peak_rating": 1673.5, "peak_year": 2012, "peak_race": "Canada 2012", "final_rating": 1608.3, "comparisons": 402.0}, {"driver_id": "george-russell", "name": "George William Russell", "peak_rating": 1672.9, "peak_year": 2025, "peak_race": "Hungary 2025", "final_rating": 1532.5, "comparisons": 347.0}, {"driver_id": "jack-brabham", "name": "Sir John Arthur Brabham", "peak_rating": 1670.4, "peak_year": 1968, "peak_race": "South Africa 1968", "final_rating": 1622.5, "comparisons": 218.6}, {"driver_id": "riccardo-patrese", "name": "Riccardo Gabriele Patrese", "peak_rating": 1669.4, "peak_year": 1988, "peak_race": "Monaco 1988", "final_rating": 1515.2, "comparisons": 423.0}, {"driver_id": "jean-alesi", "name": "Jean Robert Alesi", "peak_rating": 1669.0, "peak_year": 1996, "peak_race": "Portugal 1996", "final_rating": 1622.8, "comparisons": 361.0}, {"driver_id": "jacques-villeneuve", "name": "Jacques Joseph Charles Villeneuve", "peak_rating": 1668.6, "peak_year": 2002, "peak_race": "Austria 2002", "final_rating": 1516.5, "comparisons": 304.0}, {"driver_id": "carlos-pace", "name": "José Carlos Pace", "peak_rating": 1667.6, "peak_year": 1977, "peak_race": "South Africa 1977", "final_rating": 1651.8, "comparisons": 125.4}, {"driver_id": "damon-hill", "name": "Damon Graham Devereux Hill", "peak_rating": 1663.9, "peak_year": 1994, "peak_race": "Japan 1994", "final_rating": 1460.5, "comparisons": 220.0}, {"driver_id": "lewis-hamilton", "name": "Lewis Carl Davidson Hamilton", "peak_rating": 1662.3, "peak_year": 2021, "peak_race": "Azerbaijan 2021", "final_rating": 1551.6, "comparisons": 800.0}, {"driver_id": "graham-hill", "name": "Norman Graham Hill", "peak_rating": 1661.9, "peak_year": 1969, "peak_race": "Germany 1969", "final_rating": 1534.0, "comparisons": 309.3}, {"driver_id": "olivier-panis", "name": "Olivier Jean Denis Marie Panis", "peak_rating": 1661.2, "peak_year": 1997, "peak_race": "Canada 1997", "final_rating": 1531.1, "comparisons": 289.0}, {"driver_id": "nick-heidfeld", "name": "Nick Lars Heidfeld", "peak_rating": 1658.9, "peak_year": 2004, "peak_race": "Brazil 2004", "final_rating": 1476.6, "comparisons": 346.0}, {"driver_id": "pierluigi-martini", "name": "Pierluigi Martini", "peak_rating": 1655.2, "peak_year": 1991, "peak_race": "United States 1991", "final_rating": 1566.2, "comparisons": 180.0}, {"driver_id": "james-hunt", "name": "James Simon Wallis Hunt", "peak_rating": 1653.3, "peak_year": 1977, "peak_race": "Spain 1977", "final_rating": 1598.3, "comparisons": 121.1}, {"driver_id": "kimi-raikkonen", "name": "Kimi-Matias Räikkönen", "peak_rating": 1653.1, "peak_year": 2013, "peak_race": "Monaco 2013", "final_rating": 1511.6, "comparisons": 691.0}, {"driver_id": "gerhard-berger", "name": "Gerhard Berger", "peak_rating": 1652.2, "peak_year": 1994, "peak_race": "Europe 1994", "final_rating": 1646.6, "comparisons": 375.0}, {"driver_id": "carlos-reutemann", "name": "Carlos Alberto Reutemann", "peak_rating": 1651.5, "peak_year": 1981, "peak_race": "Great Britain 1981", "final_rating": 1613.4, "comparisons": 271.9}, {"driver_id": "johnny-herbert", "name": "John Paul Herbert", "peak_rating": 1650.6, "peak_year": 1998, "peak_race": "Australia 1998", "final_rating": 1529.3, "comparisons": 295.0}, {"driver_id": "sebastian-vettel", "name": "Sebastian Vettel", "peak_rating": 1648.4, "peak_year": 2014, "peak_race": "Malaysia 2014", "final_rating": 1525.8, "comparisons": 587.0}, {"driver_id": "alberto-ascari", "name": "Alberto Ascari", "peak_rating": 1646.6, "peak_year": 1953, "peak_race": "Great Britain 1953", "final_rating": 1623.3, "comparisons": 57.3}, {"driver_id": "mark-webber", "name": "Mark Alan Webber", "peak_rating": 1646.1, "peak_year": 2005, "peak_race": "France 2005", "final_rating": 1503.8, "comparisons": 411.0}, {"driver_id": "stefano-modena", "name": "Stefano Modena", "peak_rating": 1644.8, "peak_year": 1991, "peak_race": "Portugal 1991", "final_rating": 1611.4, "comparisons": 116.0}, {"driver_id": "jonathan-palmer", "name": "Jonathan Charles Palmer", "peak_rating": 1643.5, "peak_year": 1989, "peak_race": "San Marino 1989", "final_rating": 1531.6, "comparisons": 131.0}, {"driver_id": "pedro-rodriguez", "name": "Pedro Rodríguez de la Vega", "peak_rating": 1638.8, "peak_year": 1971, "peak_race": "France 1971", "final_rating": 1625.2, "comparisons": 86.5}, {"driver_id": "eddie-irvine", "name": "Edmund Irvine Jr.", "peak_rating": 1638.4, "peak_year": 2001, "peak_race": "Australia 2001", "final_rating": 1580.7, "comparisons": 267.0}, {"driver_id": "thierry-boutsen", "name": "Thierry Marc Alain Boutsen", "peak_rating": 1638.1, "peak_year": 1990, "peak_race": "Brazil 1990", "final_rating": 1509.6, "comparisons": 290.0}, {"driver_id": "alan-jones", "name": "Alan Stanley Jones", "peak_rating": 1636.4, "peak_year": 1981, "peak_race": "United States West 1981", "final_rating": 1556.6, "comparisons": 172.5}, {"driver_id": "john-surtees", "name": "John Norman Surtees", "peak_rating": 1634.4, "peak_year": 1969, "peak_race": "Mexico 1969", "final_rating": 1588.5, "comparisons": 150.4}, {"driver_id": "stirling-moss", "name": "Stirling Craufurd Moss", "peak_rating": 1634.1, "peak_year": 1961, "peak_race": "Italy 1961", "final_rating": 1625.8, "comparisons": 114.2}, {"driver_id": "jean-pierre-jarier", "name": "Jean-Pierre Jacques Jarier", "peak_rating": 1632.2, "peak_year": 1983, "peak_race": "United States West 1983", "final_rating": 1601.8, "comparisons": 213.5}, {"driver_id": "jarno-trulli", "name": "Jarno Trulli", "peak_rating": 1631.4, "peak_year": 2001, "peak_race": "Canada 2001", "final_rating": 1474.1, "comparisons": 478.0}, {"driver_id": "charles-leclerc", "name": "Charles Marc Hervé Perceval Leclerc", "peak_rating": 1626.9, "peak_year": 2025, "peak_race": "Abu Dhabi 2025", "final_rating": 1568.1, "comparisons": 384.0}, {"driver_id": "daniel-ricciardo", "name": "Daniel Joseph Ricciardo", "peak_rating": 1626.2, "peak_year": 2015, "peak_race": "Bahrain 2015", "final_rating": 1486.5, "comparisons": 503.0}, {"driver_id": "alexander-albon", "name": "Alexander Philippe Albon Ansusinha", "peak_rating": 1625.9, "peak_year": 2023, "peak_race": "Mexico 2023", "final_rating": 1507.2, "comparisons": 293.0}, {"driver_id": "jacques-laffite", "name": "Jacques-Henri Marie Sabin Laffite", "peak_rating": 1625.7, "peak_year": 1982, "peak_race": "South Africa 1982", "final_rating": 1490.8, "comparisons": 216.5}, {"driver_id": "lando-norris", "name": "Lando Norris", "peak_rating": 1622.7, "peak_year": 2023, "peak_race": "São Paulo 2023", "final_rating": 1574.4, "comparisons": 347.0}, {"driver_id": "jose-froilan-gonzalez", "name": "José Froilán González", "peak_rating": 1622.4, "peak_year": 1955, "peak_race": "Argentina 1955", "final_rating": 1597.5, "comparisons": 46.5}, {"driver_id": "niki-lauda", "name": "Andreas Nikolaus Lauda", "peak_rating": 1621.9, "peak_year": 1978, "peak_race": "South Africa 1978", "final_rating": 1490.3, "comparisons": 316.2}, {"driver_id": "mika-hakkinen", "name": "Mika Pauli Häkkinen", "peak_rating": 1621.6, "peak_year": 1995, "peak_race": "Monaco 1995", "final_rating": 1530.6, "comparisons": 296.0}, {"driver_id": "gilles-villeneuve", "name": "Joseph Gilles Henri Villeneuve", "peak_rating": 1621.0, "peak_year": 1981, "peak_race": "France 1981", "final_rating": 1574.8, "comparisons": 126.0}, {"driver_id": "nino-farina", "name": "Emilio Giuseppe Farina", "peak_rating": 1619.9, "peak_year": 1955, "peak_race": "Italy 1955", "final_rating": 1619.9, "comparisons": 64.8}, {"driver_id": "mauricio-gugelmin", "name": "Maurício Gugelmin", "peak_rating": 1617.2, "peak_year": 1992, "peak_race": "Hungary 1992", "final_rating": 1570.5, "comparisons": 124.0}, {"driver_id": "jean-behra", "name": "Jean Marie Behra", "peak_rating": 1616.9, "peak_year": 1958, "peak_race": "Monaco 1958", "final_rating": 1576.1, "comparisons": 89.8}, {"driver_id": "sergio-perez", "name": "Sergio Michel Pérez Mendoza", "peak_rating": 1616.5, "peak_year": 2016, "peak_race": "Europe 2016", "final_rating": 1544.9, "comparisons": 604.0}, {"driver_id": "john-watson", "name": "John Marshall Watson", "peak_rating": 1616.4, "peak_year": 1979, "peak_race": "United States 1979", "final_rating": 1554.6, "comparisons": 227.8}, {"driver_id": "mario-andretti", "name": "Mario Gabriele Andretti", "peak_rating": 1615.0, "peak_year": 1978, "peak_race": "Italy 1978", "final_rating": 1530.4, "comparisons": 195.8}, {"driver_id": "marc-surer", "name": "Marc Surer", "peak_rating": 1615.0, "peak_year": 1983, "peak_race": "San Marino 1983", "final_rating": 1503.5, "comparisons": 114.0}, {"driver_id": "jody-scheckter", "name": "Jody David Scheckter", "peak_rating": 1614.7, "peak_year": 1979, "peak_race": "Argentina 1979", "final_rating": 1521.9, "comparisons": 163.0}, {"driver_id": "nico-hulkenberg", "name": "Nicolas Hülkenberg", "peak_rating": 1614.3, "peak_year": 2014, "peak_race": "Hungary 2014", "final_rating": 1521.2, "comparisons": 543.0}, {"driver_id": "nicola-larini", "name": "Nicola Giuseppe Larini", "peak_rating": 1613.6, "peak_year": 1992, "peak_race": "Japan 1992", "final_rating": 1574.1, "comparisons": 60.0}, {"driver_id": "david-coulthard", "name": "David Marshall Coulthard", "peak_rating": 1613.0, "peak_year": 2002, "peak_race": "Canada 2002", "final_rating": 1504.0, "comparisons": 468.0}, {"driver_id": "felipe-massa", "name": "Felipe Massa", "peak_rating": 1611.1, "peak_year": 2009, "peak_race": "Germany 2009", "final_rating": 1525.1, "comparisons": 535.0}, {"driver_id": "carlos-sainz-jr", "name": "Carlos Sainz Vázquez de Castro", "peak_rating": 1611.1, "peak_year": 2026, "peak_race": "Singapore 2026", "final_rating": 1601.7, "comparisons": 499.0}, {"driver_id": "stoffel-vandoorne", "name": "Stoffel Jacques Luc Vandoorne", "peak_rating": 1610.3, "peak_year": 2018, "peak_race": "Brazil 2018", "final_rating": 1606.7, "comparisons": 82.0}, {"driver_id": "elio-de-angelis", "name": "Elio de Angelis", "peak_rating": 1607.8, "peak_year": 1985, "peak_race": "France 1985", "final_rating": 1517.5, "comparisons": 188.5}, {"driver_id": "michele-alboreto", "name": "Michele Alboreto", "peak_rating": 1607.4, "peak_year": 1985, "peak_race": "San Marino 1985", "final_rating": 1474.4, "comparisons": 358.0}, {"driver_id": "kimi-antonelli", "name": "Andrea Kimi Antonelli", "peak_rating": 1607.1, "peak_year": 2026, "peak_race": "United States 2026", "final_rating": 1606.6, "comparisons": 94.0}, {"driver_id": "erik-comas", "name": "Érik Gilbert Comas", "peak_rating": 1605.5, "peak_year": 1992, "peak_race": "Great Britain 1992", "final_rating": 1530.4, "comparisons": 110.0}, {"driver_id": "harry-schell", "name": "Harry Lawrence O'Reilly Schell", "peak_rating": 1604.7, "peak_year": 1958, "peak_race": "Germany 1958", "final_rating": 1575.7, "comparisons": 92.5}, {"driver_id": "patrick-depailler", "name": "Patrick André Eugène Joseph Depailler", "peak_rating": 1603.7, "peak_year": 1978, "peak_race": "Belgium 1978", "final_rating": 1541.6, "comparisons": 170.5}, {"driver_id": "patrick-tambay", "name": "Patrick Daniel Tambay", "peak_rating": 1602.7, "peak_year": 1986, "peak_race": "Austria 1986", "final_rating": 1593.6, "comparisons": 192.7}, {"driver_id": "mike-hawthorn", "name": "John Michael Hawthorn", "peak_rating": 1602.2, "peak_year": 1958, "peak_race": "Morocco 1958", "final_rating": 1602.2, "comparisons": 81.4}, {"driver_id": "jean-pierre-beltoise", "name": "Jean-Pierre Maurice Georges Beltoise", "peak_rating": 1602.1, "peak_year": 1974, "peak_race": "Germany 1974", "final_rating": 1587.2, "comparisons": 146.2}, {"driver_id": "mika-salo", "name": "Mika Juhani Salo", "peak_rating": 1601.0, "peak_year": 1996, "peak_race": "Germany 1996", "final_rating": 1562.6, "comparisons": 192.0}, {"driver_id": "pierre-gasly", "name": "Pierre Jean-Jacques Gasly", "peak_rating": 1600.4, "peak_year": 2026, "peak_race": "United States 2026", "final_rating": 1582.2, "comparisons": 396.0}, {"driver_id": "mike-spence", "name": "Michael Henderson Spence", "peak_rating": 1600.0, "peak_year": 1966, "peak_race": "Italy 1966", "final_rating": 1580.0, "comparisons": 62.7}, {"driver_id": "romain-grosjean", "name": "Romain David Jeremie Grosjean", "peak_rating": 1597.2, "peak_year": 2015, "peak_race": "Monaco 2015", "final_rating": 1522.1, "comparisons": 347.0}, {"driver_id": "pedro-de-la-rosa", "name": "Pedro Martínez de la Rosa", "peak_rating": 1593.6, "peak_year": 2002, "peak_race": "Hungary 2002", "final_rating": 1519.6, "comparisons": 180.0}, {"driver_id": "andrea-de-cesaris", "name": "Andrea de Cesaris", "peak_rating": 1593.0, "peak_year": 1994, "peak_race": "Monaco 1994", "final_rating": 1519.9, "comparisons": 307.0}, {"driver_id": "robert-kubica", "name": "Robert Józef Kubica", "peak_rating": 1592.0, "peak_year": 2010, "peak_race": "Europe 2010", "final_rating": 1477.4, "comparisons": 196.0}, {"driver_id": "gianni-morbidelli", "name": "Gianni Morbidelli", "peak_rating": 1591.6, "peak_year": 1995, "peak_race": "Japan 1995", "final_rating": 1516.9, "comparisons": 124.0}, {"driver_id": "chris-amon", "name": "Christopher Arthur Amon", "peak_rating": 1591.4, "peak_year": 1971, "peak_race": "Netherlands 1971", "final_rating": 1577.4, "comparisons": 106.6}, {"driver_id": "jacky-ickx", "name": "Jacques Bernard Edmon Martin Henri Ickx", "peak_rating": 1591.0, "peak_year": 1973, "peak_race": "United States 1973", "final_rating": 1479.9, "comparisons": 187.7}, {"driver_id": "rene-arnoux", "name": "René Alexandre Arnoux", "peak_rating": 1591.0, "peak_year": 1988, "peak_race": "Japan 1988", "final_rating": 1543.0, "comparisons": 263.0}, {"driver_id": "jos-verstappen", "name": "Johannes Franciscus Verstappen", "peak_rating": 1590.8, "peak_year": 2001, "peak_race": "Great Britain 2001", "final_rating": 1541.5, "comparisons": 181.0}, {"driver_id": "tom-pryce", "name": "Thomas Maldwyn Pryce", "peak_rating": 1589.7, "peak_year": 1976, "peak_race": "United States 1976", "final_rating": 1561.3, "comparisons": 73.0}, {"driver_id": "richie-ginther", "name": "Paul Richard Ginther", "peak_rating": 1589.4, "peak_year": 1966, "peak_race": "Mexico 1966", "final_rating": 1585.3, "comparisons": 94.7}, {"driver_id": "alessandro-nannini", "name": "Alessandro Nannini", "peak_rating": 1588.7, "peak_year": 1989, "peak_race": "Australia 1989", "final_rating": 1583.5, "comparisons": 123.0}, {"driver_id": "juan-pablo-montoya", "name": "Juan Pablo Montoya Roldán", "peak_rating": 1587.8, "peak_year": 2005, "peak_race": "Malaysia 2005", "final_rating": 1514.4, "comparisons": 179.0}, {"driver_id": "derek-warwick", "name": "Derek Stanley Arthur Warwick", "peak_rating": 1585.4, "peak_year": 1984, "peak_race": "Germany 1984", "final_rating": 1545.4, "comparisons": 244.5}, {"driver_id": "valtteri-bottas", "name": "Valtteri Viktor Bottas", "peak_rating": 1584.3, "peak_year": 2016, "peak_race": "Italy 2016", "final_rating": 1427.6, "comparisons": 534.0}, {"driver_id": "christian-fittipaldi", "name": "Christian Fittipaldi", "peak_rating": 1584.0, "peak_year": 1994, "peak_race": "Hungary 1994", "final_rating": 1565.7, "comparisons": 74.0}, {"driver_id": "ralf-schumacher", "name": "Ralf Schumacher", "peak_rating": 1583.4, "peak_year": 2006, "peak_race": "San Marino 2006", "final_rating": 1513.2, "comparisons": 339.0}, {"driver_id": "phil-hill", "name": "Philip Toll Hill, Jr.", "peak_rating": 1582.1, "peak_year": 1964, "peak_race": "Monaco 1964", "final_rating": 1542.1, "comparisons": 89.7}, {"driver_id": "didier-pironi", "name": "Didier Joseph Louis Pironi", "peak_rating": 1581.6, "peak_year": 1982, "peak_race": "France 1982", "final_rating": 1565.9, "comparisons": 124.0}, {"driver_id": "christian-danner", "name": "Christian Josef Danner", "peak_rating": 1580.4, "peak_year": 1989, "peak_race": "Italy 1989", "final_rating": 1577.5, "comparisons": 53.0}, {"driver_id": "jochen-mass", "name": "Jochen Richard Mass", "peak_rating": 1579.0, "peak_year": 1982, "peak_race": "France 1982", "final_rating": 1579.0, "comparisons": 193.3}, {"driver_id": "toranosuke-takagi", "name": "Toranosuke Takagi", "peak_rating": 1578.3, "peak_year": 1999, "peak_race": "Brazil 1999", "final_rating": 1531.5, "comparisons": 47.0}, {"driver_id": "timo-glock", "name": "Timo Glock", "peak_rating": 1576.7, "peak_year": 2010, "peak_race": "Abu Dhabi 2010", "final_rating": 1552.2, "comparisons": 182.0}, {"driver_id": "jo-bonnier", "name": "Joakim Bonnier", "peak_rating": 1574.1, "peak_year": 1964, "peak_race": "Netherlands 1964", "final_rating": 1441.1, "comparisons": 188.4}, {"driver_id": "tim-schenken", "name": "Timothy Theodore Schenken", "peak_rating": 1574.1, "peak_year": 1972, "peak_race": "South Africa 1972", "final_rating": 1517.0, "comparisons": 40.7}, {"driver_id": "giancarlo-fisichella", "name": "Giancarlo Fisichella", "peak_rating": 1573.9, "peak_year": 1999, "peak_race": "Great Britain 1999", "final_rating": 1494.1, "comparisons": 432.0}, {"driver_id": "martin-brundle", "name": "Martin John Brundle", "peak_rating": 1573.2, "peak_year": 1991, "peak_race": "San Marino 1991", "final_rating": 1518.1, "comparisons": 264.0}, {"driver_id": "gabriele-tarquini", "name": "Gabriele Tarquini", "peak_rating": 1573.2, "peak_year": 1992, "peak_race": "Belgium 1992", "final_rating": 1545.0, "comparisons": 42.0}, {"driver_id": "marc-gene", "name": "Marc Gené i Guerrero", "peak_rating": 1573.0, "peak_year": 2000, "peak_race": "Brazil 2000", "final_rating": 1513.3, "comparisons": 65.0}, {"driver_id": "louis-rosier", "name": "Louis Claude Rosier", "peak_rating": 1572.0, "peak_year": 1951, "peak_race": "Italy 1951", "final_rating": 1446.0, "comparisons": 71.3}, {"driver_id": "innes-ireland", "name": "Robert McGregor Innes Ireland", "peak_rating": 1570.8, "peak_year": 1963, "peak_race": "Monaco 1963", "final_rating": 1516.8, "comparisons": 77.9}, {"driver_id": "stefan-johansson", "name": "Stefan Nils Edwin Johansson", "peak_rating": 1570.4, "peak_year": 1988, "peak_race": "Mexico 1988", "final_rating": 1492.5, "comparisons": 137.0}, {"driver_id": "philippe-alliot", "name": "Philippe René Gabriel Alliot", "peak_rating": 1569.6, "peak_year": 1990, "peak_race": "Mexico 1990", "final_rating": 1554.3, "comparisons": 161.0}, {"driver_id": "eddie-cheever", "name": "Edward McKay Cheever Jr.", "peak_rating": 1566.2, "peak_year": 1982, "peak_race": "Canada 1982", "final_rating": 1466.4, "comparisons": 205.0}, {"driver_id": "luca-badoer", "name": "Luca Badoer", "peak_rating": 1565.8, "peak_year": 1995, "peak_race": "Hungary 1995", "final_rating": 1481.0, "comparisons": 93.0}, {"driver_id": "kamui-kobayashi", "name": "Kamui Kobayashi", "peak_rating": 1565.6, "peak_year": 2011, "peak_race": "Europe 2011", "final_rating": 1508.7, "comparisons": 140.0}, {"driver_id": "rupert-keegan", "name": "Rupert Keegan", "peak_rating": 1565.3, "peak_year": 1977, "peak_race": "United States 1977", "final_rating": 1463.1, "comparisons": 57.2}, {"driver_id": "jo-siffert", "name": "Joseph Siffert", "peak_rating": 1565.2, "peak_year": 1971, "peak_race": "United States 1971", "final_rating": 1565.2, "comparisons": 175.9}, {"driver_id": "heikki-kovalainen", "name": "Heikki Johannes Kovalainen", "peak_rating": 1564.9, "peak_year": 2012, "peak_race": "Japan 2012", "final_rating": 1551.5, "comparisons": 217.0}, {"driver_id": "esteban-ocon", "name": "Esteban José Jean-Pierre Ocon-Khelfane", "peak_rating": 1563.6, "peak_year": 2024, "peak_race": "Belgium 2024", "final_rating": 1519.9, "comparisons": 389.0}, {"driver_id": "peter-collins", "name": "Peter John Collins", "peak_rating": 1562.2, "peak_year": 1957, "peak_race": "Monaco 1957", "final_rating": 1537.7, "comparisons": 55.4}, {"driver_id": "roy-salvadori", "name": "Roy Francesco Salvadori", "peak_rating": 1562.0, "peak_year": 1961, "peak_race": "United States 1961", "final_rating": 1510.8, "comparisons": 80.9}, {"driver_id": "cristiano-da-matta", "name": "Cristiano Monteiro da Matta", "peak_rating": 1561.7, "peak_year": 2004, "peak_race": "Monaco 2004", "final_rating": 1537.8, "comparisons": 52.0}, {"driver_id": "francois-cevert", "name": "Albert François Cevert Goldenberg", "peak_rating": 1561.6, "peak_year": 1973, "peak_race": "Netherlands 1973", "final_rating": 1549.8, "comparisons": 86.0}, {"driver_id": "oliver-bearman", "name": "Oliver James Bearman", "peak_rating": 1561.3, "peak_year": 2025, "peak_race": "São Paulo 2025", "final_rating": 1536.8, "comparisons": 98.0}, {"driver_id": "howden-ganley", "name": "James Howden Ganley", "peak_rating": 1560.3, "peak_year": 1973, "peak_race": "Netherlands 1973", "final_rating": 1533.8, "comparisons": 67.6}, {"driver_id": "alex-caffi", "name": "Alessandro Giuseppe Caffi", "peak_rating": 1560.2, "peak_year": 1989, "peak_race": "United States 1989", "final_rating": 1522.9, "comparisons": 66.0}, {"driver_id": "christijan-albers", "name": "Christijan Albers", "peak_rating": 1558.4, "peak_year": 2005, "peak_race": "Japan 2005", "final_rating": 1535.6, "comparisons": 83.0}, {"driver_id": "franco-colapinto", "name": "Franco Alejandro Colapinto", "peak_rating": 1557.9, "peak_year": 2024, "peak_race": "Las Vegas 2024", "final_rating": 1503.4, "comparisons": 98.0}, {"driver_id": "tony-brooks", "name": "Charles Anthony Standish Brooks", "peak_rating": 1557.3, "peak_year": 1960, "peak_race": "United States 1960", "final_rating": 1549.7, "comparisons": 67.5}, {"driver_id": "olivier-grouillard", "name": "Olivier Grouillard", "peak_rating": 1556.4, "peak_year": 1989, "peak_race": "Germany 1989", "final_rating": 1465.6, "comparisons": 52.0}, {"driver_id": "kevin-magnussen", "name": "Kevin Jan Magnussen", "peak_rating": 1556.3, "peak_year": 2018, "peak_race": "Germany 2018", "final_rating": 1483.9, "comparisons": 361.0}, {"driver_id": "maurice-trintignant", "name": "Maurice Bienvenu Jean Paul Trintignant", "peak_rating": 1556.0, "peak_year": 1955, "peak_race": "Monaco 1955", "final_rating": 1473.9, "comparisons": 142.5}, {"driver_id": "takuma-sato", "name": "Takuma Sato", "peak_rating": 1555.2, "peak_year": 2008, "peak_race": "Malaysia 2008", "final_rating": 1544.2, "comparisons": 166.0}, {"driver_id": "tony-maggs", "name": "Anthony Francis O'Connell Maggs", "peak_rating": 1555.1, "peak_year": 1963, "peak_race": "United States 1963", "final_rating": 1512.7, "comparisons": 50.8}, {"driver_id": "masten-gregory", "name": "Masten Gregory", "peak_rating": 1554.8, "peak_year": 1959, "peak_race": "Portugal 1959", "final_rating": 1488.6, "comparisons": 70.9}, {"driver_id": "mike-hailwood", "name": "Stanley Michael Bailey Hailwood", "peak_rating": 1554.3, "peak_year": 1973, "peak_race": "Argentina 1973", "final_rating": 1526.9, "comparisons": 89.9}, {"driver_id": "bruno-giacomelli", "name": "Bruno Giacomelli", "peak_rating": 1554.1, "peak_year": 1980, "peak_race": "United States 1980", "final_rating": 1471.1, "comparisons": 100.4}, {"driver_id": "mick-schumacher", "name": "Mick Schumacher", "peak_rating": 1553.7, "peak_year": 2021, "peak_race": "Russia 2021", "final_rating": 1539.0, "comparisons": 84.0}, {"driver_id": "clay-regazzoni", "name": "Gianclaudio Giuseppe Regazzoni", "peak_rating": 1553.6, "peak_year": 1973, "peak_race": "Great Britain 1973", "final_rating": 1503.7, "comparisons": 223.0}, {"driver_id": "hans-joachim-stuck", "name": "Hans-Joachim Stuck", "peak_rating": 1553.0, "peak_year": 1977, "peak_race": "Italy 1977", "final_rating": 1507.9, "comparisons": 103.8}, {"driver_id": "luigi-musso", "name": "Luigi Musso", "peak_rating": 1551.3, "peak_year": 1957, "peak_race": "Great Britain 1957", "final_rating": 1529.5, "comparisons": 43.1}, {"driver_id": "alexander-wurz", "name": "Alexander Georg Wurz", "peak_rating": 1550.9, "peak_year": 2007, "peak_race": "Europe 2007", "final_rating": 1523.1, "comparisons": 131.0}, {"driver_id": "pastor-maldonado", "name": "Pastor Rafael Maldonado Motta", "peak_rating": 1549.8, "peak_year": 2011, "peak_race": "Korea 2011", "final_rating": 1518.3, "comparisons": 182.0}, {"driver_id": "eric-bernard", "name": "Éric Bernard", "peak_rating": 1548.9, "peak_year": 1990, "peak_race": "Italy 1990", "final_rating": 1460.5, "comparisons": 74.0}, {"driver_id": "oscar-piastri", "name": "Oscar Jack Piastri", "peak_rating": 1548.1, "peak_year": 2026, "peak_race": "Monaco 2026", "final_rating": 1525.6, "comparisons": 184.0}, {"driver_id": "robert-manzon", "name": "Robert Jean Joseph Manzon", "peak_rating": 1547.2, "peak_year": 1952, "peak_race": "Great Britain 1952", "final_rating": 1511.1, "comparisons": 46.6}, {"driver_id": "emanuele-pirro", "name": "Emanuele Pirro", "peak_rating": 1547.0, "peak_year": 1991, "peak_race": "Italy 1991", "final_rating": 1532.4, "comparisons": 59.0}, {"driver_id": "tiago-monteiro", "name": "Tiago Vagaroso da Costa Monteiro", "peak_rating": 1546.7, "peak_year": 2006, "peak_race": "Spain 2006", "final_rating": 1502.3, "comparisons": 71.0}, {"driver_id": "peter-revson", "name": "Peter Jeffrey Revlon Revson", "peak_rating": 1544.6, "peak_year": 1974, "peak_race": "Brazil 1974", "final_rating": 1544.6, "comparisons": 60.4}, {"driver_id": "liam-lawson", "name": "Liam Jared Lawson", "peak_rating": 1544.3, "peak_year": 2026, "peak_race": "Abu Dhabi 2026", "final_rating": 1544.3, "comparisons": 115.0}, {"driver_id": "pascal-wehrlein", "name": "Pascal Konrad Wehrlein", "peak_rating": 1544.1, "peak_year": 2017, "peak_race": "Japan 2017", "final_rating": 1531.7, "comparisons": 75.0}, {"driver_id": "antonio-giovinazzi", "name": "Antonio Maria Giovinazzi", "peak_rating": 1543.4, "peak_year": 2020, "peak_race": "70th Anniversary 2020", "final_rating": 1534.2, "comparisons": 123.0}, {"driver_id": "isack-hadjar", "name": "Isack Alexandre Hadjar", "peak_rating": 1542.3, "peak_year": 2026, "peak_race": "Bahrain 2026", "final_rating": 1531.2, "comparisons": 86.0}, {"driver_id": "trevor-taylor", "name": "Trevor Taylor", "peak_rating": 1542.0, "peak_year": 1964, "peak_race": "Belgium 1964", "final_rating": 1508.9, "comparisons": 47.1}, {"driver_id": "ivan-capelli", "name": "Ivan Franco Capelli", "peak_rating": 1542.0, "peak_year": 1988, "peak_race": "Spain 1988", "final_rating": 1478.7, "comparisons": 121.0}, {"driver_id": "pedro-diniz", "name": "Pedro Paulo Falleiros dos Santos Diniz", "peak_rating": 1541.8, "peak_year": 1995, "peak_race": "Australia 1995", "final_rating": 1486.8, "comparisons": 165.0}, {"driver_id": "sebastien-buemi", "name": "Sébastien Olivier Humbert Buemi", "peak_rating": 1541.2, "peak_year": 2011, "peak_race": "Canada 2011", "final_rating": 1477.8, "comparisons": 106.0}, {"driver_id": "felipe-nasr", "name": "Luiz Felipe de Oliveira Nasr", "peak_rating": 1541.1, "peak_year": 2016, "peak_race": "Germany 2016", "final_rating": 1514.3, "comparisons": 79.0}, {"driver_id": "roberto-moreno", "name": "Roberto Pupo Moreno", "peak_rating": 1540.6, "peak_year": 1995, "peak_race": "Brazil 1995", "final_rating": 1494.4, "comparisons": 62.0}, {"driver_id": "jules-bianchi", "name": "Jules Lucien André Bianchi", "peak_rating": 1539.9, "peak_year": 2014, "peak_race": "Japan 2014", "final_rating": 1525.2, "comparisons": 67.0}, {"driver_id": "adrian-sutil", "name": "Adrian Sutil", "peak_rating": 1539.3, "peak_year": 2013, "peak_race": "Korea 2013", "final_rating": 1492.0, "comparisons": 241.0}, {"driver_id": "wilson-fittipaldi", "name": "Wilson Fittipaldi Júnior", "peak_rating": 1539.1, "peak_year": 1972, "peak_race": "France 1972", "final_rating": 1477.7, "comparisons": 44.3}, {"driver_id": "karl-wendlinger", "name": "Karl Wendlinger", "peak_rating": 1538.7, "peak_year": 1992, "peak_race": "Germany 1992", "final_rating": 1470.9, "comparisons": 70.0}, {"driver_id": "christian-klien", "name": "Christian Klien", "peak_rating": 1538.7, "peak_year": 2006, "peak_race": "Malaysia 2006", "final_rating": 1508.3, "comparisons": 94.0}, {"driver_id": "lorenzo-bandini", "name": "Lorenzo Bandini", "peak_rating": 1538.5, "peak_year": 1966, "peak_race": "Monaco 1966", "final_rating": 1516.9, "comparisons": 77.0}, {"driver_id": "luis-perez-sala", "name": "Luis Pérez-Sala Valls-Taberner", "peak_rating": 1538.5, "peak_year": 1988, "peak_race": "Canada 1988", "final_rating": 1427.5, "comparisons": 49.0}, {"driver_id": "jackie-oliver", "name": "Keith Jack Oliver", "peak_rating": 1537.1, "peak_year": 1977, "peak_race": "Sweden 1977", "final_rating": 1537.1, "comparisons": 81.3}, {"driver_id": "bruno-senna", "name": "Bruno Senna Lalli", "peak_rating": 1536.8, "peak_year": 2012, "peak_race": "Singapore 2012", "final_rating": 1508.9, "comparisons": 88.0}, {"driver_id": "rolf-stommelen", "name": "Rolf Johann Stommelen", "peak_rating": 1536.3, "peak_year": 1971, "peak_race": "Austria 1971", "final_rating": 1435.4, "comparisons": 93.0}, {"driver_id": "mark-blundell", "name": "Mark Blundell", "peak_rating": 1535.7, "peak_year": 1995, "peak_race": "Europe 1995", "final_rating": 1534.7, "comparisons": 106.0}, {"driver_id": "peter-gethin", "name": "Peter Kenneth Gethin", "peak_rating": 1535.4, "peak_year": 1970, "peak_race": "Mexico 1970", "final_rating": 1477.7, "comparisons": 50.8}, {"driver_id": "ricardo-zonta", "name": "Ricardo Luiz Zonta", "peak_rating": 1535.0, "peak_year": 1999, "peak_race": "Hungary 1999", "final_rating": 1481.8, "comparisons": 66.0}, {"driver_id": "gabriel-bortoleto", "name": "Gabriel Lourenzo Bortoleto Oliveira", "peak_rating": 1534.5, "peak_year": 2026, "peak_race": "Belgium 2026", "final_rating": 1480.9, "comparisons": 93.0}, {"driver_id": "ukyo-katayama", "name": "Ukyo Katayama", "peak_rating": 1533.1, "peak_year": 1993, "peak_race": "Italy 1993", "final_rating": 1464.8, "comparisons": 159.0}, {"driver_id": "paul-di-resta", "name": "Paul di Resta", "peak_rating": 1531.2, "peak_year": 2012, "peak_race": "Canada 2012", "final_rating": 1494.5, "comparisons": 117.0}, {"driver_id": "jerome-dambrosio", "name": "Jérôme d'Ambrosio", "peak_rating": 1530.9, "peak_year": 2011, "peak_race": "Brazil 2011", "final_rating": 1522.7, "comparisons": 40.0}, {"driver_id": "daniil-kvyat", "name": "Daniil Vyacheslavovich Kvyat", "peak_rating": 1530.8, "peak_year": 2015, "peak_race": "Russia 2015", "final_rating": 1454.9, "comparisons": 218.0}, {"driver_id": "nicholas-latifi", "name": "Nicholas Daniel Latifi", "peak_rating": 1530.8, "peak_year": 2021, "peak_race": "Netherlands 2021", "final_rating": 1466.6, "comparisons": 119.0}, {"driver_id": "pedro-lamy", "name": "José Pedro Mourão Lamy Viçoso", "peak_rating": 1530.6, "peak_year": 1996, "peak_race": "Japan 1996", "final_rating": 1530.6, "comparisons": 56.0}, {"driver_id": "philippe-streiff", "name": "Philippe Pierre Streiff", "peak_rating": 1529.9, "peak_year": 1985, "peak_race": "Europe 1985", "final_rating": 1478.1, "comparisons": 71.5}, {"driver_id": "manfred-winkelhock", "name": "Manfred Winkelhock", "peak_rating": 1529.5, "peak_year": 1982, "peak_race": "Switzerland 1982", "final_rating": 1508.7, "comparisons": 41.0}, {"driver_id": "gaston-mazzacane", "name": "Gastón Hugo Mazzacane", "peak_rating": 1529.4, "peak_year": 2000, "peak_race": "Canada 2000", "final_rating": 1469.6, "comparisons": 41.0}, {"driver_id": "vitaly-petrov", "name": "Vitaly Aleksandrovich Petrov", "peak_rating": 1528.7, "peak_year": 2012, "peak_race": "Spain 2012", "final_rating": 1517.8, "comparisons": 113.0}, {"driver_id": "arturo-merzario", "name": "Arturo Francesco Merzario", "peak_rating": 1527.8, "peak_year": 1974, "peak_race": "Italy 1974", "final_rating": 1473.7, "comparisons": 65.6}, {"driver_id": "esteban-gutierrez", "name": "Esteban Manuel Gutiérrez Gutiérrez", "peak_rating": 1527.8, "peak_year": 2016, "peak_race": "Singapore 2016", "final_rating": 1506.7, "comparisons": 112.0}, {"driver_id": "luigi-villoresi", "name": "Luigi Villoresi", "peak_rating": 1527.4, "peak_year": 1953, "peak_race": "Italy 1953", "final_rating": 1517.1, "comparisons": 58.0}, {"driver_id": "jj-lehto", "name": "Jyrki Juhani Järvilehto", "peak_rating": 1527.0, "peak_year": 1993, "peak_race": "San Marino 1993", "final_rating": 1441.3, "comparisons": 108.0}, {"driver_id": "vitantonio-liuzzi", "name": "Vitantonio Liuzzi", "peak_rating": 1526.5, "peak_year": 2010, "peak_race": "Australia 2010", "final_rating": 1452.4, "comparisons": 149.0}, {"driver_id": "wolfgang-von-trips", "name": "Wolfgang Alexander Albert Eduard Maximilian Reichsgraf Berghe von Trips", "peak_rating": 1525.3, "peak_year": 1961, "peak_race": "Italy 1961", "final_rating": 1523.7, "comparisons": 50.7}, {"driver_id": "yannick-dalmas", "name": "Yannick Paul Marie Dalmas", "peak_rating": 1524.2, "peak_year": 1988, "peak_race": "Hungary 1988", "final_rating": 1493.7, "comparisons": 53.0}, {"driver_id": "marcus-ericsson", "name": "Marcus Thorbjörn Ericsson", "peak_rating": 1523.8, "peak_year": 2015, "peak_race": "Japan 2015", "final_rating": 1479.0, "comparisons": 187.0}, {"driver_id": "logan-sargeant", "name": "Logan Hunter Sargeant", "peak_rating": 1523.0, "peak_year": 2023, "peak_race": "Australia 2023", "final_rating": 1466.3, "comparisons": 69.0}, {"driver_id": "lance-stroll", "name": "Lance Strulovitch", "peak_rating": 1522.2, "peak_year": 2020, "peak_race": "Tuscany 2020", "final_rating": 1446.7, "comparisons": 418.0}, {"driver_id": "brian-henton", "name": "Brian Henton", "peak_rating": 1521.9, "peak_year": 1981, "peak_race": "Canada 1981", "final_rating": 1448.9, "comparisons": 51.0}, {"driver_id": "mauro-baldi", "name": "Mauro Giuseppe Baldi", "peak_rating": 1521.5, "peak_year": 1982, "peak_race": "Brazil 1982", "final_rating": 1456.9, "comparisons": 53.0}, {"driver_id": "bob-anderson", "name": "Robert Hugh Fearon Anderson", "peak_rating": 1521.2, "peak_year": 1965, "peak_race": "South Africa 1965", "final_rating": 1469.9, "comparisons": 52.7}, {"driver_id": "jean-eric-vergne", "name": "Jean-Éric Serge Raymond Vergne", "peak_rating": 1521.2, "peak_year": 2012, "peak_race": "Monaco 2012", "final_rating": 1499.2, "comparisons": 114.0}, {"driver_id": "narain-karthikeyan", "name": "Kumar Ram Narain Karthikeyan", "peak_rating": 1521.0, "peak_year": 2005, "peak_race": "Spain 2005", "final_rating": 1456.4, "comparisons": 89.0}, {"driver_id": "sebastien-bourdais", "name": "Sébastien Olivier Bourdais", "peak_rating": 1520.8, "peak_year": 2008, "peak_race": "Spain 2008", "final_rating": 1443.0, "comparisons": 50.0}, {"driver_id": "satoru-nakajima", "name": "Satoru Nakajima", "peak_rating": 1519.3, "peak_year": 1987, "peak_race": "Belgium 1987", "final_rating": 1423.6, "comparisons": 140.0}, {"driver_id": "jaime-alguersuari", "name": "Jaime Víctor Alguersuari Escudero", "peak_rating": 1518.9, "peak_year": 2011, "peak_race": "Brazil 2011", "final_rating": 1517.5, "comparisons": 89.0}, {"driver_id": "yuki-tsunoda", "name": "Yuki Tsunoda", "peak_rating": 1518.3, "peak_year": 2024, "peak_race": "Monaco 2024", "final_rating": 1474.1, "comparisons": 232.0}, {"driver_id": "guanyu-zhou", "name": "Guanyu Zhou", "peak_rating": 1518.2, "peak_year": 2024, "peak_race": "Abu Dhabi 2024", "final_rating": 1518.2, "comparisons": 134.0}, {"driver_id": "charles-pic", "name": "Charles Maurice Marcel Pic", "peak_rating": 1517.9, "peak_year": 2012, "peak_race": "Hungary 2012", "final_rating": 1489.1, "comparisons": 76.0}, {"driver_id": "emmanuel-de-graffenried", "name": "Baron Emmanuel Leo Ludwig de Graffenried", "peak_rating": 1516.9, "peak_year": 1950, "peak_race": "Italy 1950", "final_rating": 1454.1, "comparisons": 40.2}, {"driver_id": "bertrand-gachot", "name": "Bertrand Jean Louis Gachot", "peak_rating": 1513.8, "peak_year": 1991, "peak_race": "Monaco 1991", "final_rating": 1511.3, "comparisons": 80.0}, {"driver_id": "max-chilton", "name": "Maximilian Alexander Chilton", "peak_rating": 1513.1, "peak_year": 2014, "peak_race": "Bahrain 2014", "final_rating": 1474.8, "comparisons": 67.0}, {"driver_id": "piercarlo-ghinzani", "name": "Piercarlo Ghinzani", "peak_rating": 1512.2, "peak_year": 1988, "peak_race": "Canada 1988", "final_rating": 1456.7, "comparisons": 106.0}, {"driver_id": "shinji-nakano", "name": "Shinji Nakano", "peak_rating": 1511.3, "peak_year": 1998, "peak_race": "Italy 1998", "final_rating": 1508.6, "comparisons": 60.0}, {"driver_id": "derek-daly", "name": "Derek Patrick Daly", "peak_rating": 1510.6, "peak_year": 1978, "peak_race": "United States 1978", "final_rating": 1449.3, "comparisons": 62.5}, {"driver_id": "anthony-davidson", "name": "Anthony Denis Davidson", "peak_rating": 1510.5, "peak_year": 2007, "peak_race": "United States 2007", "final_rating": 1484.0, "comparisons": 45.0}, {"driver_id": "jean-pierre-jabouille", "name": "Jean-Pierre Alain Jabouille", "peak_rating": 1509.7, "peak_year": 1979, "peak_race": "Great Britain 1979", "final_rating": 1416.6, "comparisons": 59.3}, {"driver_id": "alex-zanardi", "name": "Alessandro Leone Zanardi", "peak_rating": 1509.4, "peak_year": 1991, "peak_race": "Spain 1991", "final_rating": 1391.9, "comparisons": 78.0}, {"driver_id": "ricardo-rosset", "name": "Ricardo Rosset", "peak_rating": 1508.9, "peak_year": 1996, "peak_race": "Australia 1996", "final_rating": 1403.5, "comparisons": 53.0}, {"driver_id": "henri-pescarolo", "name": "Henri Jacques William Pescarolo", "peak_rating": 1507.5, "peak_year": 1971, "peak_race": "Italy 1971", "final_rating": 1430.6, "comparisons": 108.5}, {"driver_id": "piers-courage", "name": "Piers Raymond Courage", "peak_rating": 1506.6, "peak_year": 1969, "peak_race": "United States 1969", "final_rating": 1503.0, "comparisons": 42.9}, {"driver_id": "raul-boesel", "name": "Raul de Mesquita Boesel", "peak_rating": 1505.4, "peak_year": 1983, "peak_race": "Detroit 1983", "final_rating": 1489.7, "comparisons": 48.0}, {"driver_id": "aguri-suzuki", "name": "Aguri Suzuki", "peak_rating": 1504.7, "peak_year": 1991, "peak_race": "United States 1991", "final_rating": 1431.1, "comparisons": 121.0}, {"driver_id": "sergey-sirotkin", "name": "Sergey Olegovich Sirotkin", "peak_rating": 1504.4, "peak_year": 2018, "peak_race": "Great Britain 2018", "final_rating": 1488.6, "comparisons": 41.0}, {"driver_id": "arvid-lindblad", "name": "Arvid Anand Olof Lindblad", "peak_rating": 1504.2, "peak_year": 2026, "peak_race": "Spain 2026", "final_rating": 1452.3, "comparisons": 46.0}, {"driver_id": "andrea-de-adamich", "name": "Andrea Lodovico de Adamich", "peak_rating": 1502.8, "peak_year": 1968, "peak_race": "South Africa 1968", "final_rating": 1465.9, "comparisons": 59.8}, {"driver_id": "scott-speed", "name": "Scott Andrew Speed", "peak_rating": 1502.5, "peak_year": 2006, "peak_race": "China 2006", "final_rating": 1485.4, "comparisons": 51.0}, {"driver_id": "jolyon-palmer", "name": "Jolyon Carlyle Palmer", "peak_rating": 1502.0, "peak_year": 2016, "peak_race": "Australia 2016", "final_rating": 1489.6, "comparisons": 71.0}, {"driver_id": "teo-fabi", "name": "Teodorico Fabi", "peak_rating": 1500.7, "peak_year": 1982, "peak_race": "Brazil 1982", "final_rating": 1473.7, "comparisons": 95.0}, {"driver_id": "brett-lunger", "name": "Robert Brett Lunger", "peak_rating": 1500.6, "peak_year": 1975, "peak_race": "Austria 1975", "final_rating": 1449.3, "comparisons": 72.2}, {"driver_id": "mike-beuttler", "name": "Michael Simon Brindley Bream Beuttler", "peak_rating": 1500.0, "peak_year": 1971, "peak_race": "Great Britain 1971", "final_rating": 1467.5, "comparisons": 47.8}, {"driver_id": "gunnar-nilsson", "name": "Gunnar Axel Arvid Nilsson", "peak_rating": 1500.0, "peak_year": 1976, "peak_race": "South Africa 1976", "final_rating": 1418.7, "comparisons": 53.0}, {"driver_id": "hector-rebaque", "name": "Héctor Alonso Rebaque", "peak_rating": 1500.0, "peak_year": 1977, "peak_race": "Belgium 1977", "final_rating": 1355.5, "comparisons": 92.0}, {"driver_id": "david-brabham", "name": "David Philip Brabham", "peak_rating": 1500.0, "peak_year": 1990, "peak_race": "San Marino 1990", "final_rating": 1486.4, "comparisons": 44.0}, {"driver_id": "tarso-marques", "name": "Tarso Anibal Santanna Marques", "peak_rating": 1500.0, "peak_year": 1996, "peak_race": "Brazil 1996", "final_rating": 1427.8, "comparisons": 44.0}, {"driver_id": "enrique-bernoldi", "name": "Enrique Antônio Langue e Silvério de Bernoldi", "peak_rating": 1500.0, "peak_year": 2001, "peak_race": "Australia 2001", "final_rating": 1464.2, "comparisons": 49.0}, {"driver_id": "kazuki-nakajima", "name": "Kazuki Nakajima", "peak_rating": 1500.0, "peak_year": 2007, "peak_race": "Brazil 2007", "final_rating": 1458.2, "comparisons": 71.0}, {"driver_id": "nelson-piquet-jr", "name": "Nelson Ângelo Tamsma Piquet Souto Maior", "peak_rating": 1500.0, "peak_year": 2008, "peak_race": "Australia 2008", "final_rating": 1469.9, "comparisons": 54.0}, {"driver_id": "brendon-hartley", "name": "Brendon Morris Hartley", "peak_rating": 1500.0, "peak_year": 2017, "peak_race": "United States 2017", "final_rating": 1496.7, "comparisons": 47.0}, {"driver_id": "nikita-mazepin", "name": "Nikita Dmitriyevich Mazepin", "peak_rating": 1500.0, "peak_year": 2021, "peak_race": "Bahrain 2021", "final_rating": 1457.2, "comparisons": 41.0}], "comparison": [{"name": "Max Verstappen", "pub_rating": 2088, "pub_peak": "GP de Abu Dhabi, 2025", "pub_final": 2029, "our_rank": 2, "our_peak": 1748.9, "our_peak_race": "Australia 2026", "our_final": 1702.1, "our_comparisons": 506.0}, {"name": "Juan Manuel Fangio", "pub_rating": 2067, "pub_peak": "GP da Italia, 1957", "pub_final": null, "our_rank": 18, "our_peak": 1684.3, "our_peak_race": "France 1958", "our_final": 1684.3, "our_comparisons": 98.6}, {"name": "Jim Clark", "pub_rating": 2034, "pub_peak": "GP do Mexico, 1967", "pub_final": null, "our_rank": 17, "our_peak": 1685.9, "our_peak_race": "South Africa 1968", "our_final": 1685.9, "our_comparisons": 131.9}, {"name": "Michael Schumacher", "pub_rating": 2019, "pub_peak": "GP do Japao, 2002", "pub_final": null, "our_rank": 4, "our_peak": 1742.8, "our_peak_race": "Belgium 1997", "our_final": 1610.3, "our_comparisons": 601.0}, {"name": "Lewis Hamilton", "pub_rating": 2014, "pub_peak": "GP do Bahrein, 2020", "pub_final": 1749, "our_rank": 30, "our_peak": 1662.3, "our_peak_race": "Azerbaijan 2021", "our_final": 1551.6, "our_comparisons": 800.0}, {"name": "Sebastian Vettel", "pub_rating": 1988, "pub_peak": "GP do Brasil, 2013", "pub_final": 1598, "our_rank": 40, "our_peak": 1648.4, "our_peak_race": "Malaysia 2014", "our_final": 1525.8, "our_comparisons": 587.0}, {"name": "Jackie Stewart", "pub_rating": 1970, "pub_peak": "GP dos EUA, 1972", "pub_final": null, "our_rank": 13, "our_peak": 1689.6, "our_peak_race": "Germany 1971", "our_final": 1654.6, "our_comparisons": 175.9}, {"name": "Fernando Alonso", "pub_rating": 1964, "pub_peak": "GP de Singapura, 2013", "pub_final": null, "our_rank": 5, "our_peak": 1726.6, "our_peak_race": "Belgium 2014", "our_final": 1551.0, "our_comparisons": 871.0}, {"name": "Stirling Moss", "pub_rating": 1957, "pub_peak": "GP de Monaco, 1961", "pub_final": null, "our_rank": 50, "our_peak": 1634.1, "our_peak_race": "Italy 1961", "our_final": 1625.8, "our_comparisons": 114.2}, {"name": "Graham Hill", "pub_rating": 1946, "pub_peak": "GP dos EUA, 1965", "pub_final": null, "our_rank": 31, "our_peak": 1661.9, "our_peak_race": "Germany 1969", "our_final": 1534.0, "our_comparisons": 309.3}], "excludedRows": [{"name": "Ayrton Senna da Silva", "our_rank": 1, "our_peak": 1753.0, "our_peak_race": "Italy 1988", "our_comparisons": 291.0}, {"name": "Alain Marie Pascal Prost", "our_rank": 3, "our_peak": 1746.8, "our_peak_race": "Germany 1987", "our_comparisons": 371.0}], "published": [{"name": "Max Verstappen", "rating": 2088, "peak": "GP de Abu Dhabi, 2025", "final": 2029}, {"name": "Juan Manuel Fangio", "rating": 2067, "peak": "GP da Italia, 1957", "final": null}, {"name": "Jim Clark", "rating": 2034, "peak": "GP do Mexico, 1967", "final": null}, {"name": "Michael Schumacher", "rating": 2019, "peak": "GP do Japao, 2002", "final": null}, {"name": "Lewis Hamilton", "rating": 2014, "peak": "GP do Bahrein, 2020", "final": 1749}, {"name": "Sebastian Vettel", "rating": 1988, "peak": "GP do Brasil, 2013", "final": 1598}, {"name": "Jackie Stewart", "rating": 1970, "peak": "GP dos EUA, 1972", "final": null}, {"name": "Fernando Alonso", "rating": 1964, "peak": "GP de Singapura, 2013", "final": null}, {"name": "Stirling Moss", "rating": 1957, "peak": "GP de Monaco, 1961", "final": null}, {"name": "Graham Hill", "rating": 1946, "peak": "GP dos EUA, 1965", "final": null}], "raceOnlyTop15": [{"driver_id": "max-verstappen", "name": "Max Emilian Verstappen", "peak_rating": 1788.1, "peak_year": 2026, "peak_race": "Australia 2026", "final_rating": 1759.6, "comparisons": 252.0}, {"driver_id": "fernando-alonso", "name": "Fernando Alonso Díaz", "peak_rating": 1751.1, "peak_year": 2014, "peak_race": "Hungary 2014", "final_rating": 1548.6, "comparisons": 424.0}, {"driver_id": "alain-prost", "name": "Alain Marie Pascal Prost", "peak_rating": 1690.2, "peak_year": 1987, "peak_race": "France 1987", "final_rating": 1636.6, "comparisons": 170.0}, {"driver_id": "michael-schumacher", "name": "Michael Schumacher", "peak_rating": 1685.9, "peak_year": 1997, "peak_race": "Hungary 1997", "final_rating": 1590.1, "comparisons": 293.0}, {"driver_id": "ayrton-senna", "name": "Ayrton Senna da Silva", "peak_rating": 1683.3, "peak_year": 1988, "peak_race": "Italy 1988", "final_rating": 1617.7, "comparisons": 133.0}, {"driver_id": "jenson-button", "name": "Jenson Alexander Lyons Button", "peak_rating": 1681.3, "peak_year": 2016, "peak_race": "Australia 2016", "final_rating": 1604.3, "comparisons": 282.0}, {"driver_id": "george-russell", "name": "George William Russell", "peak_rating": 1675.8, "peak_year": 2025, "peak_race": "United States 2025", "final_rating": 1522.7, "comparisons": 172.0}, {"driver_id": "nico-rosberg", "name": "Nico Erik Rosberg", "peak_rating": 1666.9, "peak_year": 2012, "peak_race": "Canada 2012", "final_rating": 1601.6, "comparisons": 196.0}, {"driver_id": "lewis-hamilton", "name": "Lewis Carl Davidson Hamilton", "peak_rating": 1655.8, "peak_year": 2021, "peak_race": "Monaco 2021", "final_rating": 1545.7, "comparisons": 397.0}, {"driver_id": "sebastian-vettel", "name": "Sebastian Vettel", "peak_rating": 1653.7, "peak_year": 2014, "peak_race": "Malaysia 2014", "final_rating": 1523.0, "comparisons": 290.0}, {"driver_id": "kimi-raikkonen", "name": "Kimi-Matias Räikkönen", "peak_rating": 1653.2, "peak_year": 2013, "peak_race": "Monaco 2013", "final_rating": 1519.3, "comparisons": 339.0}, {"driver_id": "rubens-barrichello", "name": "Rubens Gonçalves Barrichello", "peak_rating": 1647.1, "peak_year": 2008, "peak_race": "Great Britain 2008", "final_rating": 1580.0, "comparisons": 281.0}, {"driver_id": "juan-manuel-fangio", "name": "Juan Manuel Fangio Déramo", "peak_rating": 1646.4, "peak_year": 1958, "peak_race": "France 1958", "final_rating": 1646.4, "comparisons": 47.6}, {"driver_id": "nigel-mansell", "name": "Nigel Ernest James Mansell", "peak_rating": 1645.5, "peak_year": 1992, "peak_race": "Hungary 1992", "final_rating": 1583.7, "comparisons": 148.5}, {"driver_id": "jacques-villeneuve", "name": "Jacques Joseph Charles Villeneuve", "peak_rating": 1644.8, "peak_year": 2002, "peak_race": "Austria 2002", "final_rating": 1482.2, "comparisons": 141.0}], "trajectories": {"ayrton-senna": [[1984, 1571.3], [1985, 1624.3], [1986, 1661.2], [1987, 1720.6], [1988, 1720.8], [1989, 1730.5], [1990, 1696.4], [1991, 1713.1], [1992, 1690.6], [1993, 1711.9], [1994, 1677.4]], "max-verstappen": [[2015, 1537.2], [2016, 1534.4], [2017, 1580.7], [2018, 1610.9], [2019, 1621.7], [2020, 1620.9], [2021, 1680.1], [2022, 1656.3], [2023, 1690.8], [2024, 1721.4], [2025, 1744.2], [2026, 1702.1]], "alain-prost": [[1980, 1567.7], [1981, 1585.1], [1982, 1573.9], [1983, 1622.5], [1984, 1629.4], [1985, 1710.4], [1986, 1719.0], [1987, 1715.7], [1988, 1715.5], [1989, 1705.8], [1990, 1711.8], [1991, 1706.4], [1993, 1657.5]], "michael-schumacher": [[1991, 1499.6], [1992, 1547.9], [1993, 1602.5], [1994, 1656.4], [1995, 1697.4], [1996, 1718.2], [1997, 1710.9], [1998, 1701.2], [1999, 1674.8], [2000, 1693.5], [2001, 1699.9], [2002, 1691.6], [2003, 1675.6], [2004, 1658.8], [2005, 1645.5], [2006, 1605.1], [2010, 1582.8], [2011, 1569.8], [2012, 1610.3]], "fernando-alonso": [[2001, 1549.8], [2003, 1555.4], [2004, 1581.9], [2005, 1638.1], [2006, 1633.2], [2007, 1594.0], [2008, 1633.2], [2009, 1635.5], [2010, 1678.0], [2011, 1718.3], [2012, 1668.8], [2013, 1689.0], [2014, 1674.6], [2015, 1605.9], [2016, 1663.8], [2017, 1603.7], [2018, 1577.2], [2021, 1535.5], [2022, 1507.2], [2023, 1549.1], [2024, 1550.7], [2025, 1543.7], [2026, 1551.0]], "lewis-hamilton": [[2007, 1539.2], [2008, 1588.3], [2009, 1573.6], [2010, 1612.6], [2011, 1588.2], [2012, 1613.0], [2013, 1587.8], [2014, 1618.3], [2015, 1607.4], [2016, 1608.5], [2017, 1602.7], [2018, 1650.4], [2019, 1628.2], [2020, 1635.2], [2021, 1652.9], [2022, 1614.1], [2023, 1613.5], [2024, 1568.8], [2025, 1492.8], [2026, 1551.6]], "sebastian-vettel": [[2007, 1489.7], [2008, 1551.4], [2009, 1590.9], [2010, 1591.8], [2011, 1610.0], [2012, 1624.9], [2013, 1640.8], [2014, 1563.9], [2015, 1622.5], [2016, 1608.1], [2017, 1607.7], [2018, 1591.0], [2019, 1520.3], [2020, 1524.0], [2021, 1520.0], [2022, 1525.8]], "jim-clark": [[1960, 1502.3], [1961, 1558.3], [1962, 1591.7], [1963, 1649.9], [1964, 1633.9], [1965, 1652.4], [1966, 1666.5], [1967, 1677.6], [1968, 1685.9]], "juan-manuel-fangio": [[1950, 1515.0], [1951, 1567.9], [1953, 1596.7], [1954, 1638.3], [1955, 1644.4], [1956, 1641.3], [1957, 1672.0], [1958, 1684.3]], "jackie-stewart": [[1965, 1540.2], [1966, 1551.2], [1967, 1572.6], [1968, 1630.9], [1969, 1660.3], [1970, 1653.9], [1971, 1665.8], [1972, 1681.0], [1973, 1654.6]], "stirling-moss": [[1951, 1511.1], [1952, 1515.7], [1953, 1536.7], [1954, 1544.0], [1955, 1569.4], [1956, 1608.4], [1957, 1612.0], [1958, 1588.6], [1959, 1599.2], [1960, 1611.1], [1961, 1625.8]], "graham-hill": [[1958, 1484.8], [1959, 1506.1], [1960, 1509.2], [1961, 1510.3], [1962, 1578.0], [1963, 1577.3], [1964, 1616.6], [1965, 1623.1], [1966, 1640.3], [1967, 1626.9], [1968, 1643.8], [1969, 1653.4], [1970, 1610.7], [1971, 1559.5], [1972, 1517.0], [1973, 1500.3], [1974, 1544.0], [1975, 1534.0]], "niki-lauda": [[1971, 1487.9], [1972, 1471.4], [1973, 1457.4], [1974, 1473.6], [1975, 1539.8], [1976, 1539.4], [1977, 1602.8], [1978, 1578.9], [1979, 1532.2], [1982, 1575.9], [1983, 1567.0], [1984, 1560.1], [1985, 1490.3]], "nigel-mansell": [[1980, 1479.9], [1981, 1469.9], [1982, 1474.3], [1983, 1513.9], [1984, 1461.6], [1985, 1565.5], [1986, 1607.0], [1987, 1596.0], [1988, 1612.0], [1989, 1640.1], [1990, 1634.1], [1991, 1638.8], [1992, 1671.2], [1994, 1643.2], [1995, 1624.3]]}, "sennaRank": 1, "verstappenRank": 2, "prostRank": 3};
+
+function fmt(n, d=1){ return (n===null||n===undefined) ? "&mdash;" : Number(n).toFixed(d); }
+
+// ---- Tabela 1: ranking divulgado ----
+(function(){
+  const tbody = document.querySelector('#tbl-published tbody');
+  DATA.published.forEach((p,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="num">${i+1}</td><td>${p.name}</td><td class="num">${p.rating}</td><td>${p.peak}</td><td class="num">${p.final ?? '&mdash;'}</td>`;
+    tbody.appendChild(tr);
+  });
+})();
+
+// ---- Resumo Senna x Verstappen ----
+(function(){
+  const bySenna = DATA.ranking.find(r=>r.driver_id==='ayrton-senna');
+  const byVer = DATA.ranking.find(r=>r.driver_id==='max-verstappen');
+  document.getElementById('senna-rating').textContent = bySenna ? bySenna.peak_rating.toFixed(1) : '?';
+  document.getElementById('verstappen-rating').textContent = byVer ? byVer.peak_rating.toFixed(1) : '?';
+})();
+
+// ---- Tabela 2: ranking completo (ordenavel + busca) ----
+let fullRows = DATA.ranking.map((r,i)=>({...r, rank:i+1}));
+let sortKey = 'rank', sortAsc = true;
+
+function renderFull(){
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  let rows = fullRows.filter(r => r.name.toLowerCase().includes(q));
+  rows.sort((a,b)=>{
+    let va = a[sortKey], vb = b[sortKey];
+    if (typeof va === 'string'){ va=va.toLowerCase(); vb=vb.toLowerCase(); }
+    if (va<vb) return sortAsc ? -1 : 1;
+    if (va>vb) return sortAsc ? 1 : -1;
+    return 0;
+  });
+  const tbody = document.querySelector('#tbl-full tbody');
+  tbody.innerHTML = '';
+  rows.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="num">${r.rank}</td><td>${r.name}</td><td class="num">${fmt(r.peak_rating)}</td>
+      <td class="num">${r.peak_year ?? ''}</td><td>${r.peak_race || ''}</td>
+      <td class="num">${fmt(r.final_rating)}</td><td class="num">${fmt(r.comparisons,0)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+document.getElementById('search').addEventListener('input', renderFull);
+document.querySelectorAll('#tbl-full th.sortable').forEach(th=>{
+  th.addEventListener('click', ()=>{
+    const key = th.dataset.key;
+    if (sortKey === key){ sortAsc = !sortAsc; } else { sortKey = key; sortAsc = true; }
+    document.querySelectorAll('#tbl-full th .arrow').forEach(a=>a.textContent='');
+    th.querySelector('.arrow').textContent = sortAsc ? '\u25B2' : '\u25BC';
+    renderFull();
+  });
+});
+renderFull();
+
+// ---- Tabela 3: comparativo divulgado x nosso ----
+(function(){
+  const tbody = document.querySelector('#tbl-compare tbody');
+  DATA.comparison.forEach(c=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${c.name}</td><td class="num">${c.pub_rating}</td>
+      <td class="num">${c.our_rank ?? '&mdash;'}&ordm;</td>
+      <td class="num">${fmt(c.our_peak)}</td><td>${c.our_peak_race || ''}</td>
+      <td class="num">${fmt(c.our_comparisons,0)}</td>`;
+    tbody.appendChild(tr);
+  });
+  // adiciona Senna e Prost como linhas extras de destaque (confirmados fora do
+  // top 10 divulgado por materia-irma do PlanetF1)
+  DATA.excludedRows.forEach(e=>{
+    const tr = document.createElement('tr');
+    tr.style.background = 'rgba(31,92,58,0.12)';
+    tr.innerHTML = `<td><b>${e.name}</b> <span class="pill green">fora do top 10 divulgado</span></td>
+      <td class="num">&mdash;</td><td class="num">${e.our_rank}&ordm;</td>
+      <td class="num">${fmt(e.our_peak)}</td><td>${e.our_peak_race || ''}</td>
+      <td class="num">${fmt(e.our_comparisons,0)}</td>`;
+    tbody.appendChild(tr);
+  });
+})();
+
+// ---- Tabela 4: sensibilidade (so corrida) ----
+(function(){
+  const tbody = document.querySelector('#tbl-sensitivity tbody');
+  DATA.raceOnlyTop15.slice(0,10).forEach((r,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="num">${i+1}</td><td>${r.name}</td><td class="num">${fmt(r.peak_rating)}</td><td class="num">${fmt(r.comparisons,0)}</td>`;
+    tbody.appendChild(tr);
+  });
+})();
+
+// ---- Grafico de trajetoria (SVG) ----
+(function(){
+  const colors = ['#b0121a','#1f5c3a','#8a3b3b','#1c1a16','#4a443a','#b0121a','#1f5c3a','#8a3b3b','#1c1a16','#4a443a','#b0121a','#1f5c3a','#8a3b3b','#1c1a16'];
+  const dash   = ['','','','','','6,3','6,3','6,3','6,3','6,3','2,2','2,2','2,2','2,2'];
+  const keys = Object.keys(DATA.trajectories);
+  const nice = {
+    'ayrton-senna':'Senna','max-verstappen':'Verstappen','alain-prost':'Prost','michael-schumacher':'Schumacher',
+    'fernando-alonso':'Alonso','lewis-hamilton':'Hamilton','sebastian-vettel':'Vettel','jim-clark':'Clark',
+    'juan-manuel-fangio':'Fangio','jackie-stewart':'Stewart','stirling-moss':'Moss','graham-hill':'Hill',
+    'niki-lauda':'Lauda','nigel-mansell':'Mansell'
+  };
+  const colorOf = {}; keys.forEach((k,i)=>colorOf[k]=colors[i%colors.length]);
+  const dashOf = {}; keys.forEach((k,i)=>dashOf[k]=dash[i%dash.length]);
+
+  const defaultOn = new Set(['ayrton-senna','max-verstappen','michael-schumacher','juan-manuel-fangio']);
+  const legend = document.getElementById('legend');
+  keys.forEach(k=>{
+    const lab = document.createElement('label');
+    lab.innerHTML = `<input type="checkbox" data-k="${k}" ${defaultOn.has(k)?'checked':''}> <span style="color:${colorOf[k]}">&#9632;</span> ${nice[k]||k}`;
+    legend.appendChild(lab);
+  });
+
+  const svg = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const W=900, H=420, M={l:46,r:16,t:16,b:34};
+
+  let allYears = [];
+  keys.forEach(k => DATA.trajectories[k].forEach(([y,_])=>allYears.push(y)));
+  const minY = Math.min(...allYears), maxY = Math.max(...allYears);
+  let allR = [];
+  keys.forEach(k => DATA.trajectories[k].forEach(([_,r])=>allR.push(r)));
+  const minR = Math.min(...allR)-20, maxR = Math.max(...allR)+20;
+
+  function xPos(year){ return M.l + (year-minY)/(maxY-minY) * (W-M.l-M.r); }
+  function yPos(rating){ return H-M.b - (rating-minR)/(maxR-minR) * (H-M.t-M.b); }
+
+  function draw(){
+    const on = new Set(Array.from(legend.querySelectorAll('input:checked')).map(i=>i.dataset.k));
+    let svgHTML = '';
+    // eixos
+    svgHTML += `<line x1="${M.l}" y1="${H-M.b}" x2="${W-M.r}" y2="${H-M.b}" stroke="#1c1a16" stroke-width="1"/>`;
+    svgHTML += `<line x1="${M.l}" y1="${M.t}" x2="${M.l}" y2="${H-M.b}" stroke="#1c1a16" stroke-width="1"/>`;
+    // grade horizontal + labels de rating
+    for (let r=Math.ceil(minR/50)*50; r<=maxR; r+=50){
+      const y = yPos(r);
+      svgHTML += `<line x1="${M.l}" y1="${y}" x2="${W-M.r}" y2="${y}" stroke="#c9bb98" stroke-width="0.5"/>`;
+      svgHTML += `<text x="${M.l-6}" y="${y+3}" font-size="10" text-anchor="end" fill="#4a443a">${r}</text>`;
+    }
+    // labels de ano
+    for (let y=Math.ceil(minY/10)*10; y<=maxY; y+=10){
+      svgHTML += `<text x="${xPos(y)}" y="${H-M.b+16}" font-size="10" text-anchor="middle" fill="#4a443a">${y}</text>`;
+    }
+    keys.forEach(k=>{
+      if (!on.has(k)) return;
+      const pts = DATA.trajectories[k];
+      const d = pts.map((p,i)=> (i===0?'M':'L') + xPos(p[0]).toFixed(1) + ',' + yPos(p[1]).toFixed(1)).join(' ');
+      svgHTML += `<path d="${d}" fill="none" stroke="${colorOf[k]}" stroke-width="2" stroke-dasharray="${dashOf[k]}" opacity="0.9"/>`;
+      pts.forEach(p=>{
+        svgHTML += `<circle class="pt" cx="${xPos(p[0]).toFixed(1)}" cy="${yPos(p[1]).toFixed(1)}" r="3" fill="${colorOf[k]}" data-name="${nice[k]||k}" data-year="${p[0]}" data-rating="${p[1]}"/>`;
+      });
+    });
+    svg.innerHTML = svgHTML;
+    svg.querySelectorAll('.pt').forEach(c=>{
+      c.addEventListener('mouseenter', (e)=>{
+        tooltip.style.opacity = 1;
+        tooltip.textContent = `${c.dataset.name} &middot; ${c.dataset.year}: ${Number(c.dataset.rating).toFixed(0)}`.replace('&middot;','\u00b7');
+        const rect = svg.getBoundingClientRect();
+        tooltip.style.left = (rect.left + (c.cx.baseVal.value/W)*rect.width + 10) + 'px';
+        tooltip.style.top = (rect.top + (c.cy.baseVal.value/H)*rect.height - 10 + window.scrollY) + 'px';
+      });
+      c.addEventListener('mouseleave', ()=>{ tooltip.style.opacity = 0; });
+    });
+  }
+  legend.addEventListener('change', draw);
+  draw();
+})();
+</script>
+</body>
+</html>
